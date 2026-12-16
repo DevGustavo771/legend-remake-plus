@@ -1,0 +1,1595 @@
+// Legend Remake Plus — painel de automação
+// Roda na página do launcher oficial (servidor.legendremake.com/h5/), onde cada conta é um iframe.
+(() => {
+  if (window.__painelLR) { window.__painelLR.mostrar(); return; }
+  window.__painelLR = { carregando: true };
+
+  const dorme = ms => new Promise(r => setTimeout(r, ms));
+  const APP = window.lrApp || null;           // ponte do app Electron (temas, versão); ausente no navegador
+  const PVP = 1;
+
+  // ---------- acesso às contas ----------
+  async function pegarJogo(frame) {
+    const w = frame.contentWindow;
+    if (!w || !w.__baseJs) return null;
+    // a aba pode ter sido recarregada: o módulo guardado seria do jogo antigo ("morto")
+    if (!frame.__jogoMod || frame.__jogoWin !== w || frame.__jogoDoc !== w.document) {
+      frame.__jogoMod = await w.eval(`import('/h5/${w.__baseJs}js/app/jogo_atual.js')`); frame.__jogoWin = w; frame.__jogoDoc = w.document;
+    }
+    const j = frame.__jogoMod.jogoAtual();
+    return j && j.socket && j.jogador && j.jogador.id ? j : null;
+  }
+
+  // versão instantânea (para os timers): se a aba recarregou, reconecta em segundo plano
+  function jogoSync(f) {
+    const w = f.contentWindow;
+    if (!w || !w.__baseJs) return null;
+    if (!f.__jogoMod || f.__jogoWin !== w || f.__jogoDoc !== w.document) { if (!f.__reconectando) { f.__reconectando = 1; pegarJogo(f).catch(() => {}).finally(() => { f.__reconectando = 0; }); } return null; }
+    try { return f.__jogoMod.jogoAtual(); } catch (_) { return null; }
+  }
+
+  async function contas() {
+    const lista = [];
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = await pegarJogo(f);
+        if (j) lista.push({ id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f });
+      } catch (e) { /* aba ainda carregando */ }
+    }
+    return lista;
+  }
+
+  const cena = j => (j.cena && j.cena.raiz && j.cena.raiz.name) || '';
+  async function esperaCena(j, nomes, ms) {
+    const alvo = [].concat(nomes); const t0 = Date.now();
+    while (Date.now() - t0 < ms) { if (alvo.includes(cena(j))) return true; await dorme(300); }
+    return false;
+  }
+
+  // ---------- estado e placar ----------
+  const estado = { modo: null, rodando: new Map(), placar: new Map(), msg: '' };
+  function placar(c) {
+    if (!estado.placar.has(c.id)) estado.placar.set(c.id, { nome: c.nome, v: 0, d: 0, status: '' });
+    return estado.placar.get(c.id);
+  }
+  const status = (c, s) => { placar(c).status = s; desenhar(); };
+
+  // ---------- Arena / Coliseu (salas PvP) ----------
+  // Sequência validada: 5026 lista → 5023 cria sala → 5039 inicia (fila) → 157 luta → 4103 resultado.
+  async function loopPvp(c, ativo) {
+    let j = c.jogo; let semLuta = 0;
+    while (ativo()) {
+      try {
+        const novo = await pegarJogo(c.frame).catch(() => null);
+        if (!novo) { status(c, 'Aguardando o jogo carregar'); await dorme(3000); continue; }
+        if (novo !== j) { j = c.jogo = novo; }
+        const cn = cena(j);
+        if (cn === 'batalha') { status(c, 'Em combate'); await esperaCena(j, ['sala', 'castelo', 'ceu'], 240000); continue; }
+        if (cn !== 'sala') {
+          status(c, 'Criando sala');
+          j.salas.pedirLista(PVP); await dorme(800);
+          j.salas.criarSala(PVP);
+          if (!await esperaCena(j, 'sala', 15000)) { status(c, 'Não entrou na sala — tentando de novo'); await dorme(5000); continue; }
+          await dorme(1500);
+        }
+        status(c, 'Procurando adversário');
+        j.salas.iniciar(0);
+        await j.socket.esperar(157, 120000);          // luta encontrada
+        status(c, 'Em combate');
+        const pk = await j.socket.esperar(4103, 240000); // relatório
+        // battleResult: 2 = derrota (confirmado). Qualquer outro valor conta como vitória até confirmarmos o código.
+        const r = pk.msg.int(1);
+        if (r === 2) placar(c).d++; else { placar(c).v++; console.info('[painelLR] resultado', r); }
+        semLuta = 0;
+        status(c, 'Rodada concluída');
+        await esperaCena(j, 'sala', 20000);
+        await dorme(2000);
+      } catch (e) {
+        semLuta++;
+        status(c, 'Sem luta (' + semLuta + ')');
+        if (semLuta >= 3) { status(c, 'Parado: sem entradas ou fora do horário'); return; }
+        try { j.salas.cancelarBusca && j.salas.cancelarBusca(); } catch (_) {}
+        await dorme(5000);
+      }
+    }
+    status(c, 'Parado');
+  }
+
+  // ---------- Chefão Global (experimental) ----------
+  async function loopChefao(c, ativo) {
+    const j = c.jogo; const cm = j.chefeMundial;
+    while (ativo()) {
+      try {
+        if (cena(j) === 'batalha') { status(c, 'Batendo no chefão'); await esperaCena(j, ['ceu', 'castelo', 'campanha'], 300000); continue; }
+        const tpls = await cm.templates();
+        const aberto = tpls.find(t => cm.estado(t) === 0);
+        if (!aberto) { status(c, 'Nenhum chefão aberto'); await dorme(15000); continue; }
+        const cid = aberto.ID || aberto.Id || aberto.id || aberto.CampaignId;
+        status(c, 'Entrando no chefão ' + cid);
+        cm.enviarEntrada(cid);
+        await dorme(8000);
+      } catch (e) { status(c, 'Erro: ' + e.message); await dorme(10000); }
+    }
+    status(c, 'Parado');
+  }
+
+
+  // ---------- Arredores (exploração / Astrolábio) ----------
+  // Usa a busca automática do próprio jogo (botão de auto pesquisa) e vigia travamentos.
+  async function loopArredores(c, ativo) {
+    const j = c.jogo; const m = () => j.arqueologia || {};
+    let ultExpl = -1, ultMudou = Date.now(), ultPos = '', posParada = Date.now(), destravadas = 0;
+    while (ativo()) {
+      try {
+        const cn = cena(j);
+        if (cn === 'batalha') { status(c, 'Em combate nos Arredores'); await esperaCena(j, 'cidade', 240000); continue; }
+        if (cn !== 'cidade') {
+          if (cn === 'sala') { j.salas.sair(); await dorme(2000); }
+          status(c, 'Indo para os Arredores');
+          await j.entrarCidadeExterna();
+          const t0 = Date.now();
+          while (Date.now() - t0 < 20000 && !(j.cena.carregado && j.cena.arqueologia)) await dorme(500);
+          continue;
+        }
+        const arq = j.cena.arqueologia;
+        if (!arq) { status(c, 'Exploração indisponível (nível < 15?)'); return; }
+        const total = (m().comprados | 0) + (arq._max | 0);
+        const feitos = m().explorados | 0;
+        if (total - feitos <= 0) { arq.pararAuto(); status(c, `Exploração concluída (${feitos}/${total})`); placar(c).v = feitos; await j.entrarCastelo(); return; }
+        placar(c).v = feitos;
+        if (!arq._auto && !arq._emColeta) arq._procurar();
+        // vigia de travamento
+        const p = j.cena.proprio; const pos = p ? Math.round(p.lx / 40) + ',' + Math.round(p.ly / 40) : '';
+        if (feitos !== ultExpl) { ultExpl = feitos; ultMudou = Date.now(); }
+        if (pos !== ultPos) { ultPos = pos; posParada = Date.now(); }
+        if (Date.now() - ultMudou > 45000 && Date.now() - posParada > 10000 && !arq._emColeta && p) {
+          destravadas++; status(c, 'Destravando personagem…');
+          arq.pararAuto();
+          const ang = Math.random() * Math.PI * 2;
+          j.cena.iniciarMovimento({ x: p.lx + Math.cos(ang) * 600, y: p.ly + Math.sin(ang) * 600, ponto: true });
+          await dorme(4000); ultMudou = Date.now();
+          continue;
+        }
+        status(c, `Explorando ${feitos}/${total}` + (destravadas ? ` · ${destravadas} destravada(s)` : ''));
+        await dorme(3000);
+      } catch (e) { status(c, 'Erro: ' + e.message); await dorme(5000); }
+    }
+    try { j.cena.arqueologia && j.cena.arqueologia.pararAuto(); } catch (_) {}
+    status(c, 'Parado');
+  }
+
+
+  // ---------- Campanha (varredura automática) ----------
+  // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4' },
+    JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
+  const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
+  async function modMopup(j, frame) {
+    const w = frame.contentWindow;
+    if (!frame.__mopMod) frame.__mopMod = await w.eval(`import('/h5/${w.__baseJs}js/ui/janelas/mopup.js')`);
+    return frame.__mopMod;
+  }
+  const temContratoElfo = j => { const e = j.eventos1; return !!(e && e.config && e.config.KING_CONTRACT && e.temReiAtivo && e.temReiAtivo(4)); };
+  async function loopCampanha(c, ativo) {
+    const j = c.jogo; const mop = await modMopup(j, c.frame); const cid = +cfg.campanha;
+    const tpl = j.salas.campanhas.template(cid);
+    const nomeCamp = tpl ? tpl.CampaignName : ('#' + cid);
+    const envia = (...a) => mop.enviarVarredura(j, ...a);
+    const resposta = () => j.socket.esperar(4425, 10000).catch(() => null);
+    if (!ativo()) return;
+    const energia = j.jogador.fadiga | 0;
+    const n = Math.floor(energia / 20);
+    if (n <= 0 && !j.mopup.isMopup) { status(c, 'Sem energia para varrer'); return; }
+    if (!j.mopup.isMopup) {
+      if (cena(j) === 'sala') { j.salas.sair(); await dorme(1500); }
+      status(c, `Iniciando ${n}× ${nomeCamp}`);
+      const r = resposta(); envia(1, 1, cid, n, 0, 1, false, false);
+      const pk = await r; const st = pk ? pk.msg.int(2) : 0;
+      if (st !== 1) { status(c, `Não iniciou (código ${st}) — campanha liberada para essa conta?`); return; }
+    }
+    await dorme(1500);
+    const gratis = temContratoElfo(j);
+    status(c, gratis ? 'Acelerando (contrato dos elfos)' : 'Acelerando com diamantes vinculados');
+    const r2 = resposta(); envia(1, 2, cid, 0, 0, 1, false, false, gratis ? 1 : 0); await r2;
+    let t0 = Date.now();
+    while (ativo() && !j.mopup.mopupEnd && Date.now() - t0 < 4 * 3600e3) {   // sem aceleração: espera o tempo normal
+      status(c, 'Varredura em andamento…'); await dorme(30000);
+      envia(1, 3, cid);
+    }
+    placar(c).v = (j.mopup.resultInfoList || []).length;
+    envia(1, 4, cid); await dorme(1200);
+    try { j._fecharJanela('mopup'); } catch (_) {}
+    status(c, `Concluída: ${placar(c).v} rodadas em ${nomeCamp} · energia ${j.jogador.fadiga | 0}`);
+  }
+
+  // ---------- FPS / velocidade ----------
+  const FPS_EXTRAS = [60, 90, 120, 180, 240];
+  async function modFps(frame) {
+    const w = frame.contentWindow;
+    if (!frame.__fpsMod) frame.__fpsMod = await w.eval(`import('/h5/${w.__baseJs}js/app/fps.js')`);
+    return frame.__fpsMod;
+  }
+  async function aplicarVelocidade() {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const m = await modFps(f); if (!m.OPCOES_FPS) continue;
+        for (const n of FPS_EXTRAS) if (!m.OPCOES_FPS.includes(n)) m.OPCOES_FPS.push(n);
+        if (m.lerFps() !== +cfg.fps) m.aplicarFps(+cfg.fps, false);   // não salva: o jogo só aceita 25/45/60 ao recarregar
+        if (cfg.lutaRapida) { const j = jogoSync(f); if (j && cena(j) === 'batalha') m.travarVelocidadeLuta(false); }
+      } catch (_) {}
+    }
+    try { localStorage.setItem('lr_fps', '60'); } catch (_) {}
+  }
+  setInterval(aplicarVelocidade, 1500);
+
+  // Lutas: abertura de Arena/Coliseu (ex.: runa Z → habilidade 4) e depois liga o "Auto".
+  // Sem o Auto o personagem só usa ataque básico. Vale para todas as contas e todas as lutas.
+  const TECLA_SLOT = { q: 6, e: 7, r: 8, f: 9, z: 10, x: 11 };
+  function itemDaTecla(hud, k) {
+    if (!hud) return null;
+    if (/^[1-5]$/.test(k)) { const vis = hud.petCont && hud.petCont.visible ? hud.petItens : (hud.heroiItens || []).slice(0, 5); return vis[+k - 1] || null; }
+    return TECLA_SLOT[k] ? hud.itemPorNum(TECLA_SLOT[k]) : null;
+  }
+  // runa não usa 'habilitado'; a vez do jogador é vista pelas habilidades normais da barra
+  const minhaVez = hud => !!(hud && (hud.heroiItens || []).some(x => x && x.habilitado));
+  const pronto = (it, hud) => it && it.visible !== false && it._data && !it.emCd && !it.trancado && (it.runa ? minhaVez(hud) : it.habilitado);
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); const c = j && j.cena;
+        if (!c || !c.raiz || c.raiz.name !== 'batalha' || c.acabou) continue;
+        const pvp = c.prep && c.prep.battleType === 10;   // salas de Arena/Coliseu
+        const seq = String(cfg.aberturaTeclas || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
+        if (pvp && cfg.aberturaPvp !== false && seq.length) {
+          const ab = c.__lrAbertura || (c.__lrAbertura = { i: 0, t0: Date.now(), ult: 0 });
+          if (ab.i < seq.length && Date.now() - ab.t0 < 30000) {
+            if (c.auto) c.definirAuto(false);                       // abertura manual primeiro
+            if (!c.liberada || Date.now() - ab.ult < 1200) continue;
+            const it = itemDaTecla(c.hud, seq[ab.i]);
+            if (!it) { ab.i++; continue; }                          // tecla sem nada: pula
+            if (pronto(it, c.hud)) { it._clique(null); ab.ult = Date.now(); ab.i++; console.info('[painelLR] abertura:', seq[ab.i - 1], j.jogador && j.jogador.apelido); }
+            continue;
+          }
+        }
+        if (cfg.autoLuta === false || c.auto) continue;
+        if (typeof c.definirAuto === 'function' && (!c.permiteAuto || c.permiteAuto())) { c.definirAuto(true); console.info('[painelLR] Auto ligado na luta', j.jogador && j.jogador.apelido); }
+      } catch (_) {}
+    }
+  }, 400);
+  // =====================================================================
+  // Visual ao vivo: troca a textura do castelo e das batalhas direto na memória do jogo
+  // (sem recarregar a aba, sem relogar). Roda para todas as contas abertas.
+  // =====================================================================
+  const CAST_URL = n => `/h5/assets/conv/ui/zh_cn/swf/castlemap1.swf_${n}.webp?lrprev=1`;
+  const BAT_URL = n => `/h5/assets/conv/sceneIma/${n}/map${n}.swf_0.webp?lrprev=1`;
+  function hsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), dd = mx - mn; let h = 0; if (dd) { if (mx === r) h = ((g - b) / dd + 6) % 6; else if (mx === g) h = (b - r) / dd + 2; else h = (r - g) / dd + 4; h *= 60; } return [h, mx ? dd / mx : 0, mx / 255]; }
+  function rgb(h, s, v) { h = ((h % 360) + 360) % 360 / 60; const i = Math.floor(h), f = h - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f)); const m = [[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]][i % 6]; return [m[0] * 255, m[1] * 255, m[2] * 255]; }
+  const cl = x => x < 0 ? 0 : x > 1 ? 1 : x;
+  const verde = (h, s) => h > 52 && h < 175 && s > 0.16;
+  const azul = (h, s) => h >= 175 && h < 240 && s > 0.12;
+  function mistura(d, i, o, k) { d[i] = d[i] * (1 - k) + o[0] * k; d[i + 1] = d[i + 1] * (1 - k) + o[1] * k; d[i + 2] = d[i + 2] * (1 - k) + o[2] * k; }
+  // cada tema recolore a vegetação (verde) e o céu/névoa (azul), sem mexer nos prédios
+  const FILTROS = {
+    sakura(d) { for (let i = 0; i < d.length; i += 4) { const [h, s, v] = hsv(d[i], d[i + 1], d[i + 2]);
+      if (verde(h, s)) mistura(d, i, rgb(334 + (h - 100) * 0.12, s * 0.74, cl(v * 0.8 + 0.22)), Math.min(1, (s - 0.16) / 0.15));
+      else if (azul(h, s)) { const o = rgb(h + 70, s * 0.55, cl(v * 1.03)); d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; } } },
+    outono(d) { for (let i = 0; i < d.length; i += 4) { const [h, s, v] = hsv(d[i], d[i + 1], d[i + 2]);
+      if (verde(h, s)) mistura(d, i, rgb(26 + (h - 52) * 0.2, cl(s * 1.15), cl(v * 0.97 + 0.08)), Math.min(1, (s - 0.16) / 0.15));
+      else if (azul(h, s)) { const o = rgb(h - 165, s * 0.42, v); d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; } } },
+    noite(d) { for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; const [h, s, v] = hsv(r, g, b);
+      const luz = (h < 62 && s > 0.35 && v > 0.62) || (h >= 180 && h < 215 && s > 0.45 && v > 0.75);
+      if (luz) { d[i] = Math.min(255, r * 1.12); d[i + 1] = Math.min(255, g * 1.08); d[i + 2] = Math.min(255, b * 1.02); }
+      else { const l = r * 0.3 + g * 0.59 + b * 0.11; d[i] = l * 0.22 + r * 0.12; d[i + 1] = l * 0.3 + g * 0.14; d[i + 2] = l * 0.52 + b * 0.25; } } },
+    mistico(d) { for (let i = 0; i < d.length; i += 4) { const [h, s, v] = hsv(d[i], d[i + 1], d[i + 2]);
+      if (s > 0.12) { const vd = h > 52 && h < 175; const o = rgb(vd ? 272 + (h - 100) * 0.2 : azul(h, s) ? 200 : h, s * (vd ? 0.9 : 1), v); d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; } } },
+  };
+  const TEMAS_CASTELO = [
+    ['padrao', 'Padrão'], ['sakura', 'Cerejeira'], ['inverno', 'Inverno'], ['outono', 'Outono'], ['noite', 'Noite'], ['mistico', 'Místico'], ['proprio', 'Sua imagem'],
+  ];
+  const carregarImg = src => new Promise((ok, erro) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => erro(new Error('imagem não carregou')); i.src = src; });
+  const cacheCastelo = new Map();
+  function fonteCastelo(tema, escala = 1) {
+    const k = tema + '@' + escala;
+    if (!cacheCastelo.has(k)) cacheCastelo.set(k, (async () => {
+      let src = CAST_URL(tema === 'inverno' ? 1 : 0);
+      if (tema === 'proprio') { const t = APP && APP.temas()['castelo:proprio']; if (!t) throw new Error('sem imagem'); src = 'lrtema://img/' + encodeURIComponent(t); }
+      const img = await carregarImg(src);
+      const c = document.createElement('canvas'); c.width = Math.round(1596 * escala); c.height = Math.round(1009 * escala);
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height);
+      if (FILTROS[tema]) { const id = g.getImageData(0, 0, c.width, c.height); FILTROS[tema](id.data); g.putImageData(id, 0, 0); }
+      return c;
+    })().catch(e => { cacheCastelo.delete(k); throw e; }));
+    return cacheCastelo.get(k);
+  }
+  const cacheBatalha = new Map();
+  const fonteBatalha = n => { if (!cacheBatalha.has(n)) cacheBatalha.set(n, carregarImg(BAT_URL(n)).catch(e => { cacheBatalha.delete(n); throw e; })); return cacheBatalha.get(n); };
+
+  function lerVisual() {
+    try { if (APP && APP.visualCfg) return APP.visualCfg(); } catch (_) {}
+    try { return JSON.parse(localStorage.painelLR_vis || '{}'); } catch (_) { return {}; }
+  }
+  let VIS = Object.assign({ castelo: 'padrao', batalha: 0 }, lerVisual());
+  async function definirVisual(chave, valor) {
+    VIS[chave] = valor;
+    if (APP && APP.definirVisual) await APP.definirVisual(chave, valor); else localStorage.painelLR_vis = JSON.stringify(VIS);
+    aplicarVisual();
+  }
+  // copia a imagem para dentro da textura (mesmo tamanho/posição da original)
+  function gravarTextura(tex, fonte) {
+    const bm = tex.bitmap; if (!bm || !bm.width) return false;
+    const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+    const ox = Math.round((tex.uv ? tex.uv[0] : 0) * bm.width), oy = Math.round((tex.uv ? tex.uv[1] : 0) * bm.height);
+    c.getContext('2d').drawImage(fonte, ox, oy, tex.width || bm.width, tex.height || bm.height);
+    bm.loadImageSource(c, true); return true;
+  }
+  // ---------- partículas animadas por cima do castelo (abaixo dos menus, sem bloquear cliques) ----------
+  const PARTICULAS = { sakura: 'petala', inverno: 'neve', outono: 'folha', noite: 'vagalume' };
+  function texturasParticula(L, tipo) {
+    const lista = [];
+    const fazer = (w, h, desenho) => { const c = document.createElement('canvas'); c.width = w; c.height = h; desenho(c.getContext('2d'), w, h); const t2 = new L.Texture2D(w, h, 1, false, false); t2.loadImageSource(c, true); lista.push(new L.Texture(t2)); };
+    if (tipo === 'petala' || tipo === 'folha') {
+      const cores = tipo === 'petala' ? [['#ffd1e3', '#ff8fbf'], ['#ffe4ef', '#f7a8c8'], ['#ffc2da', '#ff7aa8'], ['#fff0f6', '#ffb3cf']]
+        : [['#ffcf5a', '#e07a1f'], ['#ffb347', '#c2491b'], ['#f6d365', '#d98a2b'], ['#ff9a5a', '#a83a12']];
+      for (const [a, b] of cores) fazer(30, 24, (g, w, h) => {
+        const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, a); gr.addColorStop(1, b); g.fillStyle = gr; g.beginPath();
+        if (tipo === 'petala') { g.moveTo(2, 12); g.bezierCurveTo(6, 0, 21, 0, 28, 9); g.lineTo(24, 12); g.lineTo(28, 15); g.bezierCurveTo(21, 24, 6, 24, 2, 12); }
+        else { g.moveTo(2, 12); g.quadraticCurveTo(15, -2, 28, 12); g.quadraticCurveTo(15, 26, 2, 12); }
+        g.fill(); g.globalAlpha = .4; g.strokeStyle = tipo === 'petala' ? '#fff' : '#7a3a10'; g.beginPath(); g.moveTo(4, 12); g.lineTo(24, 12); g.stroke();
+      });
+    } else if (tipo === 'neve') {
+      for (const r of [3, 4, 5, 6]) fazer(r * 4, r * 4, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.45, 'rgba(240,248,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+    } else {
+      for (const cor of ['255,230,120', '200,255,140', '255,210,90']) fazer(24, 24, (g, w) => { const gr = g.createRadialGradient(12, 12, 0, 12, 12, 12); gr.addColorStop(0, `rgba(${cor},1)`); gr.addColorStop(.25, `rgba(${cor},.8)`); gr.addColorStop(1, `rgba(${cor},0)`); g.fillStyle = gr; g.fillRect(0, 0, w, w); });
+    }
+    return lista;
+  }
+  function ligarParticulas(w, cn, tipo) {
+    const L = w.Laya, mapa = cn.mapa; if (!mapa || mapa.destroyed) return;
+    if (mapa.__lrPart && mapa.__lrPart.tipo === tipo && !mapa.__lrPart.destroyed) return;
+    desligarParticulas(cn);
+    const texs = texturasParticula(L, tipo);
+    const camada = new L.Sprite(); camada.mouseEnabled = false; camada.name = 'lrParticulas'; camada.tipo = tipo; mapa.addChild(camada); mapa.__lrPart = camada;
+    const W = cn.largura || 1596, H = cn.altura || 1009;
+    const qtd = { petala: 110, folha: 70, neve: 160, vagalume: 55 }[tipo];
+    const ps = [];
+    const novo = (p, topo) => {
+      p.x = Math.random() * (W + 300) - 150; p.y = topo ? -30 - Math.random() * 200 : Math.random() * H; p.fase = Math.random() * 6.28;
+      if (tipo === 'vagalume') { p.y = Math.random() * H; p.vx = (Math.random() - .5) * .5; p.vy = (Math.random() - .5) * .4; p.e = .5 + Math.random() * .8; p.giro = 0; }
+      else if (tipo === 'neve') { p.vy = .6 + Math.random() * 1.1; p.vx = .1 + Math.random() * .4; p.e = .5 + Math.random() * .8; p.giro = 0; }
+      else { p.vy = .45 + Math.random() * .8; p.vx = .25 + Math.random() * .55; p.e = .5 + Math.random() * .7; p.giro = (Math.random() - .5) * 2.2; p.rotation = Math.random() * 360; }
+      p.scaleX = p.scaleY = p.e; p.alpha = .65 + Math.random() * .35;
+    };
+    for (let i = 0; i < qtd; i++) { const p = new L.Sprite(); const t = texs[i % texs.length]; p.texture = t; p.pivot(t.width / 2, t.height / 2); p.mouseEnabled = false; novo(p, false); camada.addChild(p); ps.push(p); }
+    const passo = () => {
+      if (camada.destroyed || !camada.parent) { L.timer.clear(camada, passo); return; }
+      for (const p of ps) {
+        p.fase += .03;
+        if (tipo === 'vagalume') { p.x += p.vx + Math.sin(p.fase) * .35; p.y += p.vy + Math.cos(p.fase * .8) * .3; p.alpha = .35 + .65 * Math.abs(Math.sin(p.fase * .7)); if (p.x < -40 || p.x > W + 40 || p.y < -40 || p.y > H + 40) novo(p, false); continue; }
+        p.y += p.vy; p.x += p.vx + Math.sin(p.fase) * (tipo === 'neve' ? .35 : .6);
+        if (p.giro) { p.rotation += p.giro; p.scaleX = p.e * Math.cos(p.fase * 1.3); }
+        if (p.y > H + 30 || p.x > W + 160) novo(p, true);
+      }
+    };
+    L.timer.frameLoop(1, camada, passo);
+  }
+  function desligarParticulas(cn) {
+    const c = cn && cn.mapa && cn.mapa.__lrPart; if (!c) return;
+    try { c.destroy(true); } catch (_) {}
+    cn.mapa.__lrPart = null;
+  }
+  let aplicando = false, versaoProprio = 0;
+  async function aplicarVisual() {
+    if (aplicando) return; aplicando = true;
+    try {
+      for (const f of document.querySelectorAll('iframe')) {
+        const j = jogoSync(f); const w = f.contentWindow; if (!j || !w || !w.Laya) continue;
+        // castelo
+        try {
+          const sim = j.fabrica && j.fabrica.simbolo && j.fabrica.simbolo('asset.castle.InnerCityBgAsset1');
+          const tex = sim && sim.texturas && sim.texturas[0]; const bm = tex && tex.bitmap;
+          const alvo = VIS.castelo || 'padrao'; const chave = alvo === 'proprio' ? 'proprio#' + versaoProprio : alvo;
+          if (bm && bm.width && (bm.__lr || 'padrao') !== chave) {
+            const fonte = await fonteCastelo(alvo).catch(() => null);
+            if (fonte && gravarTextura(tex, fonte)) bm.__lr = chave;
+          }
+          // partículas do tema (só na cena do castelo)
+          const cn = j.cena; const tipo = cfg.particulas !== false && PARTICULAS[alvo];
+          if (cn && cn.raiz && cn.raiz.name === 'castelo' && cn.mapa) { if (tipo) ligarParticulas(w, cn, tipo); else desligarParticulas(cn); }
+        } catch (e) { console.warn('[painelLR] visual castelo', e); }
+        // batalhas
+        try {
+          const L = w.Laya, mapa = L.Loader && L.Loader.loadedMap; if (!mapa) continue;
+          for (const url of Object.keys(mapa)) {
+            const m = url.match(/sceneIma\/(\d+)\/map\1\.swf_0\./); if (!m) continue;
+            const tex = L.loader.getRes(url); const bm = tex && tex.bitmap; if (!bm || !bm.width) continue;
+            const alvo = (VIS.batalha | 0) || +m[1];
+            if ((bm.__lr || +m[1]) === alvo) continue;
+            const fonte = await fonteBatalha(alvo).catch(() => null);
+            if (fonte && gravarTextura(tex, fonte)) bm.__lr = alvo;
+          }
+        } catch (e) { console.warn('[painelLR] visual batalha', e); }
+      }
+    } finally { aplicando = false; }
+  }
+  setInterval(aplicarVisual, 700);
+
+  // =====================================================================
+  // Histórico de Arena/Coliseu: adversários (nome, nível, classe, servidor, poder quando o jogo tem)
+  // e resultado de cada luta. Guardado neste computador (últimas 1000 lutas).
+  // =====================================================================
+  const HIST_CHAVE = 'painelLR_hist';
+  const CLASSES = { 1: 'Guerreiro', 2: 'Arqueiro', 3: 'Mago' };
+  const classeDe = job => CLASSES[job > 3 ? Math.ceil(job / 2) : job] || '—';
+  let historico = (() => { try { return JSON.parse(localStorage[HIST_CHAVE] || '[]'); } catch (_) { return []; } })();
+  const salvarHist = () => { try { if (historico.length > 1000) historico = historico.slice(-1000); localStorage[HIST_CHAVE] = JSON.stringify(historico); } catch (_) {} };
+  const tipoPvp = t => { const h = new Date(t).getHours(); return (h >= 9 && h < 11) || (h >= 21 && h < 23) ? 'Coliseu' : (h >= 11 && h < 13) || (h >= 19 && h < 21) ? 'Arena' : 'PvP'; };
+  // procura o poder de um jogador nos dados que o jogo já tem carregados (salas, listas)
+  function poderConhecido(j, userId) {
+    let achado = 0; const vistos = new Set();
+    const olhar = (o, prof) => {
+      if (achado || !o || typeof o !== 'object' || prof > 3 || vistos.has(o)) return; vistos.add(o);
+      if (o.userId === userId && (o.fightingCapacity || o.fightPower || o.combatPower)) { achado = o.fightingCapacity || o.fightPower || o.combatPower; return; }
+      const vals = o instanceof Map ? [...o.values()] : Array.isArray(o) ? o : Object.values(o);
+      for (const v of vals.slice(0, 300)) if (v && typeof v === 'object') olhar(v, prof + 1);
+    };
+    try { olhar(j.salas, 0); } catch (_) {}
+    return achado | 0;
+  }
+  function registrarLuta(j, cn) {
+    const m = cn.modelo, prep = cn.prep || (m && m.prep); if (!m || !prep) return null;
+    const lado = m.selfSide || prep.side || 1; const meuId = j.jogador.id;
+    const herois = (prep.heros || []).filter(h => h && h.nickName);
+    const rec = {
+      t: Date.now(), conta: j.jogador.apelido, contaId: meuId, tipo: tipoPvp(Date.now()), r: null,
+      eu: { nivel: j.jogador.nivel | 0, poder: j.jogador.poder | 0 },
+      aliados: herois.filter(h => h.side === lado && h.userId !== meuId).map(h => h.nickName),
+      oponentes: herois.filter(h => h.side !== lado).map(h => ({ nick: h.nickName, nivel: h.grade | 0, classe: classeDe(h.job | 0), servidor: h.serverName || '', poder: poderConhecido(j, h.userId), userId: h.userId })),
+    };
+    return rec;
+  }
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); const cn = j && j.cena;
+        if (!cn || !cn.raiz || cn.raiz.name !== 'batalha' || cn.__lrHist) continue;
+        if (!cn.prep || cn.prep.battleType !== 10 || !cn.modelo) continue;   // 10 = salas de Arena/Coliseu
+        const rec = registrarLuta(j, cn); if (!rec) continue;
+        cn.__lrHist = rec;
+        const off = j.socket.ao(4103, pk => {
+          try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; }
+          historico.push(rec); salvarHist(); try { off && off(); } catch (_) {}
+          if (secao === 'pvp' || secao === 'contas') desenharSecao();
+        });
+      } catch (e) { console.warn('[painelLR] histórico', e); }
+    }
+  }, 1000);
+  function estatisticas(filtro) {
+    const l = historico.filter(filtro); const v = l.filter(x => x.r === 'v').length, d = l.filter(x => x.r === 'd').length;
+    return { v, d, n: v + d, taxa: v + d ? Math.round(v * 100 / (v + d)) : null };
+  }
+  const hojeIni = () => { const d = new Date(); if (d.getHours() < 5) d.setDate(d.getDate() - 1); d.setHours(5, 0, 0, 0); return +d; };   // o dia do jogo vira às 5h
+
+  // =====================================================================
+  // Reconexão automática: quando o jogo desiste de reconectar sozinho ("Conexão perdida"),
+  // recarrega a aba (a conta salva entra de novo sem senha) e retoma a automação daquela conta.
+  // Não reconecta se a conta foi aberta em outro lugar.
+  // =====================================================================
+  const reconexao = { tentativas: [], log: [] };
+  setInterval(() => {
+    if (cfg.reconectar === false) return;
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const w = f.contentWindow; const j = jogoSync(f);
+        if (j && j.sessaoTomada) { if (!f.__avisouTomada) { f.__avisouTomada = 1; toast(`${j.jogador.apelido}: conta aberta em outro lugar — não vou reconectar.`); } continue; }
+        if (j && j._quedaAvisada) {
+          f.__quedaDesde = f.__quedaDesde || Date.now();
+          if (Date.now() - f.__quedaDesde < 8000) continue;
+          reconexao.tentativas = reconexao.tentativas.filter(t => Date.now() - t < 30 * 60e3);
+          if (reconexao.tentativas.length >= 6) continue;   // proteção: no máximo 6 recargas a cada 30 min
+          reconexao.tentativas.push(Date.now());
+          const nome = j.jogador.apelido;
+          reconexao.log.push({ t: Date.now(), nome }); toast(`${nome}: conexão caiu — reconectando…`);
+          f.__retomar = { modo: estado.modo, token: estado.token, nome }; f.__quedaDesde = 0;
+          try { w.sessionStorage.removeItem('fm_reconexoes'); w.sessionStorage.setItem('fm_auto', '1'); } catch (_) {}
+          w.location.reload();
+          continue;
+        }
+        // voltou: retoma a automação que estava rodando (a Arena se retoma sozinha)
+        if (j && f.__retomar && j.jogador && j.jogador.id && j.cena && j.cena.raiz) {
+          const r = f.__retomar; f.__retomar = null; toast(`${r.nome}: reconectado.`);
+          if (r.modo && r.modo !== 'pvp' && estado.token === r.token && estado.modo === r.modo) {
+            const c = { id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f };
+            const ativo = () => estado.token === r.token;
+            const fn = { chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos }[r.modo];
+            if (fn) setTimeout(() => fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message)), 5000);
+          }
+        }
+      } catch (_) {}
+    }
+  }, 4000);
+
+  // garante o acesso ao jogo de cada aba mesmo sem automação rodando (para o Auto da luta)
+  setInterval(() => { contas().catch(() => {}); }, 5000);
+
+
+
+  // ---------- utilidades das diárias ----------
+  // Dia do jogo vira às 5h. Registro por conta evita repetir gastos (diamantes/ouro) se rodar duas vezes.
+  const diaJogo = () => { const d = new Date(Date.now() - 5 * 3600e3); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  const chaveDia = (c, k) => `painelLR_${c.id}_${diaJogo()}_${k}`;
+  const feitoHoje = (c, k) => localStorage.getItem(chaveDia(c, k)) === '1';
+  const marcarHoje = (c, k) => localStorage.setItem(chaveDia(c, k), '1');
+  async function importar(c, caminho) {
+    const w = c.frame.contentWindow; c.frame.__mods = c.frame.__mods || {};
+    if (!c.frame.__mods[caminho]) c.frame.__mods[caminho] = await w.eval(`import('/h5/${w.__baseJs}js/${caminho}')`);
+    return c.frame.__mods[caminho];
+  }
+  async function irCastelo(j) {
+    try { if (['sala', 'campanha'].includes(cena(j))) { j.salas.sair(); await dorme(1500); } if (cena(j) !== 'castelo' && cena(j) !== 'batalha') await j.entrarCastelo(); } catch (_) {}
+  }
+
+  // Bar da Fantasia / Taverna Mágica: conversar com os 5 NPCs (9632 op2 = abrir, op1 = conversar)
+  async function etapaBar(c) {
+    const j = c.jogo; const bar = j.barFantasia;
+    const infos = (bar.listMsg && bar.listMsg.infos) || [];
+    if (!infos.length) { bar.operateMagicHotelReq(0); await dorme(1500); }
+    for (const npc of ((bar.listMsg && bar.listMsg.infos) || []).slice(0, 5)) {
+      bar.operateMagicHotelReq(2, npc.templateId); await dorme(700);
+      bar.operateMagicHotelReq(1, npc.templateId); await dorme(1500);
+    }
+  }
+  // Missão de recompensa: usar 5× o Doc. de Recompensa Avançado (com contrato dos elfos já vem concluída)
+  async function etapaRecompensa(c) {
+    const j = c.jogo; const DOC = 2130005;
+    for (let i = 0; i < 5; i++) {
+      const it = j.mochila.geral().find(x => x.templateId === DOC);
+      if (!it) throw new Error('sem Doc. de Recompensa Avançado');
+      const cac = j.cacador;
+      if (cac && cac.rewardCount >= cac.maxRewardCount) break;   // limite diário de recompensas
+      j.socket.enviar(5006, new (j.Escritor)().int(1, it.pos | 0).int(2, 1).int(3, 1).string(4, '').int(5, 0).fim());
+      await dorme(1500);
+      // gravado: a missão já vem concluída (contrato dos elfos) e é entregue no rastreamento → 8291 {1: templateId}
+      if (cac) for (const [id, r] of cac.aceitas) { try { if (cac.completa(r)) { cac.entregar(+id); await dorme(1000); } } catch (_) {} }
+      await dorme(800);
+    }
+  }
+  // Missões de ciclo: 5× "concluir agora" (10 diamantes vinculados cada) — usa a mesma função do botão do jogo
+  async function etapaCiclo(c) {
+    const j = c.jogo; const mod = await importar(c, 'ui/janelas/missoes_rotina.js'); const rot = j.rotina;
+    for (let i = 0; i < 5; i++) {
+      try { if (!rot.ativa || !rot.ativa()) { rot.aceitar(); await dorme(1500); } } catch (_) {}
+      await mod.concluirJa(j); await dorme(2500);
+    }
+  }
+  // Guilda: contribuição de ouro (valor nas Configurações; 0 = não contribui), bênção 2×, entrar no eremitério
+  async function etapaGuilda(c) {
+    const j = c.jogo; const g = j.guilda;
+    if (!g.temGuilda || !g.temGuilda()) throw new Error('sem guilda');
+    const doar = Math.max(0, Math.floor(+String(cfg.contribuicaoOuro || 0).replace(/\D/g, '') || 0));
+    if (doar > 0 && !(g.todayOffer > 0) && (j.jogador.ouro || 0) >= doar) { g.contribuir(doar, 0); await dorme(2000); }   // 5144 {1: ouro, 2: 0}
+    for (let i = 0; i < 2; i++) {                 // bênção (gravado): 5145 {1:1,2:1} e depois coletar o item do altar
+      g.isBlessing = true; j.socket.enviar(5145, new (j.Escritor)().int(1, 1).int(2, 1).fim()); await dorme(1200);
+      g.coletarAltar(); await dorme(1500);
+    }
+    j.eremiterio.entrar(); await esperaCena(j, 'campanha', 10000); await dorme(6000);
+    await irCastelo(j);
+  }
+  // Campanha da guilda: atacar o nó em andamento (8554 op FIGHT=2)
+  async function etapaCampanhaGuilda(c) {
+    const j = c.jogo; const mod = await importar(c, 'dados/campanhas_guilda.js');
+    const m = mod.campanhasGuilda(j); m.requestOp(0); await dorme(2500);
+    if (m.configMaxFightNum - (m.currFightNum | 0) <= 0) throw new Error('sem ataques hoje');
+    const nos = (m.nodes || m.nos || m.nodeList || []);
+    const alvo = nos.find(n => n.rewardState === mod.FIGHT_ING) || nos.find(n => n.rewardState === 0);
+    if (!alvo) throw new Error('nenhum nó para atacar');
+    m.requestOp(2, alvo.nodeID); await dorme(3000);
+    if (cena(j) === 'batalha') await esperaCena(j, ['castelo', 'ceu'], 300000);
+  }
+  class JaFeito extends Error {}
+  // Labirinto e Abismo: varredura (sweepType 2) até o último andar + acelerar (payType 2 = vinculados)
+  async function etapaTorre(c, indice) {
+    const j = c.jogo; const mop = await modMopup(j, c.frame);
+    const ti = j.torre.info(indice);
+    const alvo = ti.maxIndex | 0; if (!alvo) throw new Error('torre indisponível');
+    const r = j.socket.esperar(4425, 10000).catch(() => null);
+    mop.enviarVarredura(j, 2, 1, ti.campaignId, 0, alvo, j.mopup.isDoubleProfit | 0);
+    const pk = await r; const st = pk ? pk.msg.int(2) : 0;
+    if (st === 13) throw new JaFeito('já feito hoje');
+    if (st !== 1) throw new Error('não iniciou (código ' + st + ')');
+    await dorme(1500);
+    mop.enviarVarredura(j, 2, 2, 0, 0, 0, 1, false, false, 2); await dorme(3000);
+    let t0 = Date.now();
+    while (!j.mopup.mopupEnd && Date.now() - t0 < 120000) { mop.enviarVarredura(j, 2, 3); await dorme(5000); }
+    mop.enviarVarredura(j, 2, 4); await dorme(1200);
+    try { j._fecharJanela('mopup'); } catch (_) {}
+  }
+
+
+  // Caminho da Glória (gravado): 9624 op0 pedir dados → op8 tipo 0 → op1 lutar(dificuldade) → luta → op8 tipo 1
+  async function etapaGloria(c) {
+    const j = c.jogo; const g = j._caminhoGloria;
+    g.requestData(1); await dorme(1500);
+    g.opTag(0); await dorme(1000);
+    const dif = (g.model && g.model.difficulty) || 2;
+    g.fight(dif);
+    if (!await esperaCena(j, 'batalha', 15000)) throw new Error('luta não começou');
+    await esperaCena(j, ['castelo', 'ceu'], 300000);
+    g.opTag(1); await dorme(1000);
+  }
+  // Fazenda: igual ao botão "Colher tudo" do jogo.
+  // Própria: colhe a árvore, a plantação (15044 op 25) e o pasto (op 26).
+  // Amigos: pede o estado de todos (8231) e só visita quem tem algo: regar a árvore ou colher o que está maduro.
+  async function etapaFazenda(c) {
+    const j = c.jogo; const E = j.Escritor; const s2 = j.socket; const eu = j.jogador.id;
+    const fz = j.fazenda; const arv = j.arvore;
+    const abrir = id => s2.enviar(15044, new E().int(2, id).int(3, 0).fim());
+    const colherTudo = id => s2.enviar(15044, new E().int(2, id).int(3, 25).fim());
+    const colherPasto = id => s2.enviar(15044, new E().int(2, id).int(3, 26).fim());
+    // minha fazenda
+    abrir(eu); await dorme(1200);
+    try { if (arv && arv.atual && arv.atual.canPick && arv.colher) { arv.colher(0); await dorme(800); } } catch (_) {}
+    colherTudo(eu); await dorme(900); colherPasto(eu); await dorme(900);
+    // amigos
+    const soc = j.social; const lista = soc ? (Array.isArray(soc.listaAmigos) ? soc.listaAmigos : soc.amigos instanceof Map ? [...soc.amigos.values()] : []) : [];
+    const amigos = lista.filter(a => a && (a.relation === 1 || a.relation == null) && a.userId && a.userId !== eu).map(a => a.userId);
+    if (!amigos.length) { status(c, 'Diárias → Fazenda: sem amigos na lista'); return; }
+    if (fz && fz.pedirEstadosAmigos) { fz.pedirEstadosAmigos(amigos); await dorme(1800); }
+    const est = id => (fz && fz.estados && fz.estados.get(id)) || null;
+    const alvos = amigos.filter(id => { const e = est(id); return !e || e.canSteal || e.canGivePower || e.canPastureSteal; });
+    let n = 0;
+    for (const id of alvos) {
+      const e = est(id);
+      abrir(id); await dorme(700);
+      try { if ((!e || e.canGivePower) && arv && arv.regar) { arv.regar(id); await dorme(500); } } catch (_) {}
+      if (!e || e.canSteal) { colherTudo(id); await dorme(700); }
+      if (!e || e.canPastureSteal) { colherPasto(id); await dorme(600); }
+      n++; status(c, `Diárias → Fazenda (${n}/${alvos.length} amigos com algo para fazer)`);
+    }
+    abrir(eu); await dorme(500);
+  }
+  // Planos (missão diária: 1 julgamento). Usa o explorador do Bot de Planos: em cada plano aberto passa pelos
+  // pisos liberados (1º, 2º…5º — nunca as salas do olho), anda pelo mapa até achar um Julgamento, luta e escolhe a carta.
+  async function etapaPlanos(c) {
+    const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
+    const B = await criarBotPlanos(j, P, { protetor: false, log: (...a) => { status(c, 'Diárias → Planos: ' + a.join(' ')); console.info('[planos diária]', c.nome, ...a); } });
+    let feito = false;
+    try {
+      const planos = await B.lista();
+      if (!planos.length) throw new Error('nenhum plano aberto');
+      for (const pl of planos) {
+        if (feito) break;
+        const base = pl.planesId * 100;
+        const ativos = new Set((pl.planesLayerList || []).filter(l => l.isActived).map(l => l.layerId));
+        const pisos = [base + 1, base + 4, base + 5, base + 6, base + 7].filter(id => id === base + 1 || ativos.has(id));
+        for (const layer of pisos) {
+          if (feito || window.__botParar) break;
+          try {
+            await B.entrar(pl.planesId, layer);
+            if (B.W().layerId !== layer) continue;
+            B.log('procurando julgamento no piso', layer - base === 1 ? 1 : layer - base - 2);
+            const alvo = await B.explorarAte([P.EV.MONSTRO], 250, null, { semTesouros: true, pararNoJulgamento: true });
+            if (B.julgamentos() > 0) { feito = true; break; }      // já lutou com um abrindo caminho
+            await B.pisarEm(alvo);
+            if (await esperaCena(j, 'batalha', 10000)) { await B.depoisDaLuta(); feito = true; }
+          } catch (e) { console.info('[planos diária] piso', layer, e.message); }
+        }
+      }
+    } finally { try { await B.sair(); } catch (_) {} }
+    if (!feito) throw new Error('nenhum julgamento encontrado nos pisos dos planos abertos');
+  }
+
+
+  // ---------- Diárias: faz em sequência o que estiver disponível ----------
+  // Horários PvP informados: Coliseu 09–11 e 21–23 · Arena 11–13 e 19–21.
+  const JANELAS_PVP = [[9, 11, 'Coliseu'], [11, 13, 'Arena'], [19, 21, 'Arena'], [21, 23, 'Coliseu']];
+  const pvpAgora = () => { const h = new Date().getHours(); const x = JANELAS_PVP.find(([a, b]) => h >= a && h < b); return x ? x[2] : null; };
+  async function loopDiarias(c, ativo) {
+    const j = c.jogo;
+    // [rótulo, chave do registro diário (null = sempre checar), disponível?, execução]
+    const etapas = [
+      ['Bar da Fantasia', 'bar', () => true, etapaBar],
+      ['Arredores', null, () => { const m = j.arqueologia || {}; return (j.jogador.nivel | 0) >= 15 && ((m.comprados | 0) + 30 - (m.explorados | 0)) > 0; }, loopArredores],
+      ['Campanha (energia)', null, () => (j.jogador.fadiga | 0) >= 20 || j.mopup.isMopup, loopCampanha],
+      ['Missões de recompensa', 'recompensa', () => true, etapaRecompensa],
+      ['Missões de ciclo', 'ciclo', () => true, etapaCiclo],
+      ['Labirinto', 'labirinto', () => !!j.torre && (j.torre.info(0).maxIndex | 0) > 0, c2 => etapaTorre(c2, 0)],
+      ['Abismo', 'abismo', () => !!j.torre && (j.torre.info(1).maxIndex | 0) > 0, c2 => etapaTorre(c2, 1)],
+      ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => j.guilda.temGuilda && j.guilda.temGuilda(), etapaGuilda],
+      ['Campanha da guilda', 'campGuilda', () => j.guilda.temGuilda && j.guilda.temGuilda(), etapaCampanhaGuilda],
+      ['Caminho da Glória', 'gloria', () => !!j._caminhoGloria, etapaGloria],
+      ['Planos: 1 julgamento (missão diária)', 'planos', () => !!j.planos, etapaPlanos],
+      ['Fazenda (colher)', 'fazenda', () => !!j.fazenda, etapaFazenda],
+      ['Chefão Global', null, () => j.chefeMundial.aberto(), loopChefaoUmaVez],
+    ];
+    // resumo estruturado: { nome, est: 'espera'|'rodando'|'ok'|'hoje'|'na'|'erro', msg }
+    estado.resumo = estado.resumo || {};
+    const resumo = estado.resumo[c.id] = etapas.map(([nome]) => ({ nome: typeof nome === 'function' ? nome() : nome, est: 'espera', msg: '' }));
+    for (let i = 0; i < etapas.length; i++) {
+      const [, chave, disponivel, fn] = etapas[i]; const it = resumo[i];
+      if (!ativo()) { it.est = 'parado'; continue; }
+      if (chave && feitoHoje(c, chave)) { it.est = 'hoje'; it.msg = 'já feito hoje'; desenhar(); continue; }
+      let ok = false; try { ok = !!fn && disponivel(); } catch (_) {}
+      if (!ok) { it.est = 'na'; it.msg = 'não disponível agora'; desenhar(); continue; }
+      it.est = 'rodando'; status(c, 'Diárias → ' + it.nome);
+      const t0 = Date.now();
+      try { await fn(c, ativo); if (chave) marcarHoje(c, chave); it.est = 'ok'; it.msg = 'feito em ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + 's'; console.info('[painelLR]', c.nome, it.nome, 'ok'); }
+      catch (e) {
+        if (e instanceof JaFeito) { it.est = 'hoje'; it.msg = 'já feito hoje'; if (chave) marcarHoje(c, chave); }
+        else { it.est = 'erro'; it.msg = e.message || String(e); console.warn('[painelLR]', c.nome, it.nome, e); }
+      }
+      desenhar();
+      await irCastelo(j);
+    }
+    const n = k => resumo.filter(r => r.est === k).length;
+    status(c, `Diárias concluídas · ${n('ok')} feitas agora · ${n('hoje')} já feitas · ${n('erro')} com erro`);
+    placar(c).fim = true;
+    if ([...estado.placar.values()].every(p => p.fim) && estado.modo === 'diarias') { estado.modo = null; desenhar(); toast('Diárias concluídas nas contas escolhidas.'); }
+  }
+  // Chefão dentro das diárias: entra, luta e segue (não fica esperando o próximo).
+  async function loopChefaoUmaVez(c, ativo) {
+    let feito = false; const ativoUmaVez = () => ativo() && !feito;
+    const j = c.jogo; const espera = j.socket.esperar(4103, 600000).then(() => { feito = true; }).catch(() => { feito = true; });
+    loopChefao(c, ativoUmaVez); await espera;
+  }
+
+
+  // ---------- Contador das minas dos planos (sem abrir a janela "prêmio do plano de minas") ----------
+  // 9527 op 30 → resposta 4978 → jogo.planos.planesResourceList
+  const minasEstado = { contas: new Map(), lido: 0 };
+  async function atualizarMinas() {
+    for (const c of await contas()) {
+      try {
+        const P = await importar(c, 'castelo/planos_modelo.js');
+        // lista de planos (mesma ordem do transmissor) para dar nome e posição
+        c.jogo.planos.planesInfoList = null; P.enviarPlanos(c.jogo, P.OP.LISTA);
+        for (let i = 0; i < 30 && !Array.isArray(c.jogo.planos.planesInfoList); i++) await dorme(150);
+        const planos = new Map((c.jogo.planos.planesInfoList || []).map((p, i) => [p.planesId, { pos: i + 1, nome: (P.tplPlano(c.jogo, p.planesTemId) || {}).PlanesName || 'Plano' }]));
+        P.enviarPlanos(c.jogo, 30); await dorme(1200);
+        const lista = (c.jogo.planos.planesResourceList || []).map(m => {
+          const ev = P.tplEvento(c.jogo, m.eventId) || {};
+          const pl = planos.get(Math.floor(m.layerId / 100)) || { pos: '?', nome: 'Plano ' + Math.floor(m.layerId / 100) };
+          return { elite: /elite/i.test(ev.Name || ''), plano: Math.floor(m.layerId / 100), nomePlano: pl.nome, posPlano: pl.pos, andar: m.layerId % 100,
+                   coletar: m.canGetCount | 0, prox: Date.now() + m.nextRewardTime * 1000, fim: Date.now() + m.totalLeftTime * 1000 };
+        });
+        minasEstado.contas.set(c.id, { nome: c.nome, lista });
+      } catch (e) { console.warn('[painelLR] minas', c.nome, e); }
+    }
+    minasEstado.lido = Date.now(); desenharMinas();
+  }
+  // Coleta todas as minas de todas as contas (9527 op 31 [layerId,x,y]) — igual ao botão da janela, sem entrar no plano
+  let coletando = false;
+  async function coletarMinas(silencioso) {
+    if (coletando) return; coletando = true; let total = 0, contasN = 0;
+    try {
+      for (const c of await contas()) {
+        try {
+          const P = await importar(c, 'castelo/planos_modelo.js');
+          P.enviarPlanos(c.jogo, P.OP.MINAS); await dorme(1200);
+          let n = 0;
+          for (const m of c.jogo.planos.planesResourceList || []) {
+            if ((m.canGetCount | 0) <= 0) continue;
+            P.enviarPlanos(c.jogo, P.OP.COLETAR, [m.layerId, m.x, m.y]); n += m.canGetCount | 0; await dorme(600);
+          }
+          if (n) { total += n; contasN++; }
+        } catch (e) { console.warn('[painelLR] coletar minas', c.nome, e); }
+      }
+    } finally { coletando = false; }
+    if (total || !silencioso) toast(total ? `Minas: ${total} coleta(s) em ${contasN} conta(s).` : 'Nenhuma mina com prêmio para coletar agora.');
+    await atualizarMinas();
+  }
+  setInterval(() => { if (cfg.minasAuto) coletarMinas(true); }, 10 * 60e3);
+
+  const mmss = ms => { ms = Math.max(0, ms / 1000 | 0); const h = ms / 3600 | 0, m = (ms % 3600) / 60 | 0, s2 = ms % 60;
+    return (h ? h + 'h' : '') + String(m).padStart(h ? 2 : 1, '0') + 'm' + (h ? '' : String(s2).padStart(2, '0') + 's'); };
+
+  // Bot de Planos — fase 1: abrir plano médio, explorar o 1º piso até o olho, checar a mina.
+  // Uso (na página): await window.__botPlanos(jogo, modPlanos, {log})
+  const criarBotPlanos = async function (j, P, opt = {}) {
+    const log = opt.log || ((...a) => console.info('[botPlanos]', ...a));
+    const pm = j.planos;
+    const dorme = ms => new Promise(r => setTimeout(r, ms));
+    const cena = () => (j.cena && j.cena.raiz && j.cena.raiz.name) || '';
+    const tipoEv = c => { const ev = c && c.eventId ? P.tplEvento(j, c.eventId) : null; return ev ? +ev.EventType : 0; };
+    const nomeEv = c => { const ev = c && c.eventId ? P.tplEvento(j, c.eventId) : null; return ev ? ev.Name : ''; };
+    const W = () => pm.planesWarInfo;
+    const grade = () => W().gridArr || [];
+    const celula = (x, y) => grade().find(c => c.x === x && c.y === y);
+    const tamanho = () => { const cam = P.tplCamada(j, W().layerTempId); return (cam && cam.Size || '10_10').split('_').map(Number); };
+    const ITENS_MEDIO = [2131085, 2131086, 2131087, 2131088, 2131089, 2131090];
+    const TRANSMISSORES = { normal: [61, 62], ouro: [71, 72], secundario: [91, 92], olho: [8] };
+    const MINA_ELITE = /elite/i;
+
+    async function lista() {
+      pm.planesInfoList = null; P.enviarPlanos(j, P.OP.LISTA);
+      const t0 = Date.now(); while (Date.now() - t0 < 6000 && !Array.isArray(pm.planesInfoList)) await dorme(150);
+      return pm.planesInfoList || [];
+    }
+    async function esperarPos(x, y, ms = 6000) {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) { const w = W(); if (w.posX === x && w.posY === y) return true; if (cena() === 'batalha') return false; await dorme(150); }
+      return false;
+    }
+    // passável: conhecido, aberto, sem parede/evento (eventos só quando são o alvo)
+    const TESOUROS = [10, 11, 15]; const coletados = new Set();
+    // opção: conquistar o Protetor de cada piso (derrotar = ocupar a camada). Desligado: só luta se for a única passagem.
+    const ALVOS_EXTRAS = opt.protetor ? [...TESOUROS, 14] : TESOUROS;
+    const PASSAVEIS = [10, 11, 15, 998];   // baú de prata, tesouros perdidos e a base de entrada: pode pisar
+    const livre = c => c && (!c.eventId || PASSAVEIS.includes(tipoEv(c)));
+    const vizinhos = (x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
+
+    // BFS pelos quadrados conhecidos e livres; devolve {dist, pai}
+    function bfs() {
+      const w = W(); const [Wd, Hd] = tamanho();
+      const ini = w.posX + ',' + w.posY; const dist = new Map([[ini, 0]]); const pai = new Map(); const fila = [[w.posX, w.posY]];
+      while (fila.length) {
+        const [x, y] = fila.shift();
+        for (const [nx, ny] of vizinhos(x, y)) {
+          if (nx < 0 || ny < 0 || nx >= Wd || ny >= Hd) continue;
+          const k = nx + ',' + ny; if (dist.has(k)) continue;
+          const c = celula(nx, ny); if (!livre(c)) continue;
+          dist.set(k, dist.get(x + ',' + y) + 1); pai.set(k, x + ',' + y); fila.push([nx, ny]);
+        }
+      }
+      return { dist, pai };
+    }
+    function caminho(pai, alvo) { const r = []; let k = alvo; while (pai.has(k)) { r.unshift(k.split(',').map(Number)); k = pai.get(k); } return r; }
+
+    // Anda quadrado por quadrado (o jogo recusa clique longe depois de pular de piso pelo mapa).
+    // Cada passo: ANDAR [de x,y, para x,y]. Ao chegar no destino: ANDAR [x,y] (é isso que ativa evento/transmissor).
+    async function umPasso(x, y) {
+      if (window.__botParar) throw new Error('parado');
+      const w = W(); const de = [w.posX, w.posY];
+      P.enviarPlanos(j, P.OP.ANDAR, [de[0], de[1], x, y]);
+      const t0 = Date.now();
+      while (Date.now() - t0 < 4000) { if (W().posX === x && W().posY === y) return true; if (cena() === 'batalha') return false; await dorme(100); }
+      return false;
+    }
+    async function chegar() { const w = W(); P.enviarPlanos(j, P.OP.ANDAR, [w.posX, w.posY]); await dorme(900); if (cena() === 'batalha') { log('luta'); await depoisDaLuta(); } }
+    async function passo(x, y, ativar = false) {
+      const w = W(); if (w.posX === x && w.posY === y) { if (ativar) await chegar(); return true; }
+      const { dist, pai } = bfs();
+      let rota;
+      if (dist.has(x + ',' + y)) rota = caminho(pai, x + ',' + y);
+      else { // destino com evento: vai até um vizinho livre e dá o último passo
+        const viz = vizinhos(x, y).map(([a, b]) => a + ',' + b).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0];
+        if (viz === undefined) return false;
+        rota = [...caminho(pai, viz), [x, y]];
+      }
+      for (const [px, py] of rota) {
+        if (!await umPasso(px, py)) { if (cena() === 'batalha') { log('luta no caminho'); await depoisDaLuta(); } return false; }
+      }
+      await chegar();
+      return true;
+    }
+    async function depoisDaLuta() {
+      await esperarCena('planos', 300000); await dorme(2000);
+      if ([...j.janelas.keys()].includes('planos:evento')) { P.enviarPlanos(j, P.OP.CARTA, [2, 1]); await dorme(1500); try { j._fecharJanela('planos:evento'); } catch (_) {} }
+    }
+    async function irPor(pontos) { if (!pontos.length) return true; const [x, y] = pontos[pontos.length - 1]; return passo(x, y); }
+    async function pisarEm(c) { return passo(c.x, c.y, true); }
+
+    // Explora até achar um evento dos tipos pedidos; evita julgamentos.
+    let julgamentosLutados = 0;
+    async function explorarAte(tipos, limiteEnergia = 300, preferir = null, opcoes = {}) {
+      const e0 = pm.energyLeft;
+      for (let iter = 0; iter < 200; iter++) {
+        if (cena() !== 'planos') throw new Error('saiu do plano');
+        const alvo = grade().find(c => tipos.includes(tipoEv(c)));
+        let { dist, pai } = bfs();
+        // tesouros visíveis: coleta todos (pode abrir batalha — prêmio especial — normal)
+        const tesouro = !opcoes.semTesouros && !tipos.includes(P.EV.MINA) && grade().filter(c => ALVOS_EXTRAS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId))
+          .map(c => ({ c, d: Math.min(...vizinhos(c.x, c.y).map(([a, b]) => dist.get(a + ',' + b) ?? 1e9), dist.get(c.x + ',' + c.y) ?? 1e9) }))
+          .filter(o => o.d < 1e9).sort((a, b) => a.d - b.d)[0];
+        if (tesouro) {
+          coletados.add(tesouro.c.x + ',' + tesouro.c.y + ',' + W().layerId);
+          log(tipoEv(tesouro.c) === 14 ? 'conquistando' : 'coletando', nomeEv(tesouro.c), 'em', tesouro.c.x, tesouro.c.y);
+          await pisarEm(tesouro.c); if (cena() === 'batalha') await depoisDaLuta();
+          continue;
+        }
+        if (alvo) {
+          // chegar num vizinho livre do alvo e pisar nele
+          const viz = vizinhos(alvo.x, alvo.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0];
+          if (viz !== undefined) { await irPor(caminho(pai, viz)); return alvo; }
+        }
+        // fronteira: quadrado visto, livre e alcançável que tenha vizinho ainda desconhecido
+        const [Wd, Hd] = tamanho(); let melhor = null;
+        for (const [k, d] of dist) {
+          if (d === 0) continue;
+          const [x, y] = k.split(',').map(Number);
+          const desconhecidos = vizinhos(x, y).filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < Wd && ny < Hd && !celula(nx, ny)).length;
+          if (!desconhecidos) continue;
+          const custo = d - desconhecidos * 0.6 + (preferir ? preferir(x, y, Wd, Hd) : 0);
+          if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
+        }
+        if (!melhor) {
+          // caminho fechado: luta com o julgamento mais perto que abre passagem (só nesse caso)
+          const js = grade().filter(c => [2, 14].includes(tipoEv(c)))   // julgamento ou protetor
+            .map(c => ({ c, viz: vizinhos(c.x, c.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0] }))
+            .filter(o => o.viz !== undefined).sort((a, b) => dist.get(a.viz) - dist.get(b.viz));
+          if (!js.length) throw new Error('nada mais para explorar');
+          log('caminho fechado: lutando com', nomeEv(js[0].c), 'em', js[0].c.x, js[0].c.y);
+          await pisarEm(js[0].c); if (await esperarCena('batalha', 8000)) { if (tipoEv(js[0].c) === 2) julgamentosLutados++; await depoisDaLuta(); }
+          if (opcoes.pararNoJulgamento && julgamentosLutados) return js[0].c;
+          continue;
+        }
+        if (e0 - pm.energyLeft > limiteEnergia) throw new Error('limite de energia do piso atingido');
+        await passo(melhor.x, melhor.y);
+        await dorme(250);
+      }
+      throw new Error('exploração não terminou');
+    }
+    async function esperarCena(n, ms = 300000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (cena() === n) return true; await dorme(400); } return false; }
+    async function pisar(c) { await pisarEm(c); await dorme(800); }
+    async function entrar(planesId, layerId) {
+      // se está dentro de OUTRO plano, sai antes de transmitir
+      if (cena() === 'planos' && Math.floor((W().layerId | 0) / 100) !== planesId) await sair();
+      if (cena() !== 'planos') { P.enviarPlanos(j, P.OP.TRANSMITIR, [planesId]); await esperarCena('planos', 20000); await dorme(1500); }
+      if (layerId && W().layerId !== layerId) { P.enviarPlanos(j, P.OP.CAMADA, [layerId]); await dorme(2500); }
+    }
+
+    async function sair() { if (cena() === 'planos') { try { j._fecharJanela('planos:evento'); } catch (_) {} j.cena.sairDoPlano(); await esperarCena('castelo', 15000); } }
+
+    async function abrirPlanoMedio() {
+      const antes = new Set((await lista()).map(p => p.planesId));
+      if (antes.size >= (pm.maxPlanesCount || 2)) throw new Error('limite de planos abertos');
+      const it = j.mochila.geral().find(i => ITENS_MEDIO.includes(i.templateId));
+      if (!it) throw new Error('sem Coordenações de plano médio na bolsa');
+      log('abrindo', (j.mochila.template(it.templateId) || {}).TemplateName);
+      j.socket.enviar(5006, new (j.Escritor)().int(1, it.pos | 0).int(2, 1).int(3, 1).string(4, '').int(5, 0).fim());
+      await dorme(1500);
+      const novo = (await lista()).find(p => !antes.has(p.planesId));
+      if (!novo) throw new Error('plano não abriu');
+      return novo;
+    }
+
+    // Fase 1: piso 1 → olho → mina. Devolve 'elite' | 'comum'.
+    async function piso1(plano) {
+      const base = plano.planesId * 100;
+      await entrar(plano.planesId, base + 1);
+      log('explorando o 1º piso do plano', plano.planesId);
+      const olho = await explorarAte(TRANSMISSORES.olho);
+      log('olho em', olho.x, olho.y); await pisar(olho);
+      for (let i = 0; i < 20 && W().layerId !== base + 3; i++) await dorme(300);
+      await dorme(1200);
+      // a sala do olho (3×3) esconde a mina atrás dos tesouros: explora até ela aparecer
+      const mina = grade().find(c => tipoEv(c) === P.EV.MINA) || await explorarAte([P.EV.MINA], 60);
+      const elite = MINA_ELITE.test(nomeEv(mina));
+      log('mina', nomeEv(mina));
+      if (elite) { await pisarEm(mina); await dorme(1500); }
+      return elite ? 'elite' : 'comum';
+    }
+
+    async function excluir(planesId) {
+      await sair();
+      log('excluindo plano', planesId, '(1º piso sem mina elite)');
+      P.enviarPlanos(j, P.OP.DESISTIR, [planesId]); await dorme(2000);
+      if ((await lista()).some(p => p.planesId === planesId)) throw new Error('não excluiu — a conta pede senha secundária? digite no jogo e rode de novo');
+    }
+    // Ciclo: abre plano médio → 1º piso → olho; sem elite, exclui e tenta outro.
+    async function buscarElite(maxPlanos = 5) {
+      for (let n = 1; n <= maxPlanos; n++) {
+        if (window.__botParar) throw new Error('parado');
+        const plano = await abrirPlanoMedio();
+        const r = await piso1(plano);
+        if (r === 'elite') { log('✔ mina ELITE ocupada no plano', plano.planesId); return plano; }
+        await excluir(plano.planesId);
+      }
+      throw new Error('não achou elite em ' + maxPlanos + ' planos');
+    }
+
+
+    // ---------- Fase 2: chave dourada e pisos 2 → 5 ----------
+    // Tipos: 61 transmissor normal (sobe) · 62 volta · 71 transmissor de ouro (precisa chave) · 72 volta
+    //        91 transmissor secundário (piso da chave) · 92 volta · 1 chefes nomeados (dropam a chave, ~100 de energia) · 8 olho
+    async function irCamada(layerId) {
+      if (W().layerId === layerId) return;
+      P.enviarPlanos(j, P.OP.CAMADA, [layerId]);
+      for (let i = 0; i < 30 && W().layerId !== layerId; i++) await dorme(300);
+      await dorme(1200);
+      if (W().layerId !== layerId) throw new Error('não conseguiu ir para a camada ' + layerId);
+    }
+    // Dicas do jogador: transmissor normal e de ouro ficam sempre na METADE DE BAIXO do piso;
+    // o secundário fica perto do castelo (base), para os lados ou um pouco abaixo.
+    const preferirBaixo = (x, y, Wd, Hd) => (y < Hd / 2 ? 6 : 0) - y * 0.3;
+    const preferirPertoDaBase = (x, y) => { const b = grade().find(c => tipoEv(c) === 998); return b ? (Math.abs(x - b.x) + Math.abs(y - b.y)) * 0.8 : 0; };
+    async function usarTransmissor(tipos, nome) {
+      const antes = W().layerId;
+      const pref = tipos.some(t => [61, 71].includes(t)) ? preferirBaixo : tipos.includes(91) ? preferirPertoDaBase : null;
+      const t = await explorarAte(tipos, 400, pref);
+      log(nome, 'em', t.x, t.y);
+      await pisarEm(t);
+      for (let i = 0; i < 40 && W().layerId === antes; i++) { await dorme(300); if (cena() === 'batalha') await depoisDaLuta(); }
+      await dorme(1500);
+      if (W().layerId === antes) throw new Error(nome + ': não mudou de piso');
+      log('agora na camada', W().layerId);
+    }
+    async function pegarChave() {
+      for (let tent = 0; tent < 3 && !(W().goldKeyCount > 0); tent++) {
+        const bicho = await explorarAte([1], 400);
+        log('bicho da chave:', nomeEv(bicho), 'em', bicho.x, bicho.y);
+        await pisarEm(bicho); await esperarCena('planos', 300000); await dorme(1000);
+        log('chaves de ouro:', W().goldKeyCount);
+      }
+      if (!(W().goldKeyCount > 0)) throw new Error('não conseguiu a chave de ouro');
+    }
+    async function ocuparMinaDoOlho(baseOlho) {
+      const o = await explorarAte([8]); log('olho em', o.x, o.y); await pisarEm(o);
+      for (let i = 0; i < 20 && W().layerId !== baseOlho; i++) await dorme(300);
+      await dorme(1200);
+      const mina = grade().find(c => tipoEv(c) === P.EV.MINA) || await explorarAte([P.EV.MINA], 60);
+      log('mina do olho:', nomeEv(mina));
+      const { dist, pai } = bfs(); const viz = vizinhos(mina.x, mina.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k))[0];
+      await pisarEm(mina); await dorme(1500);
+      return nomeEv(mina);
+    }
+    // Depois da elite do 1º piso: chave → pisos 2, 3, (ouro) 4, 5 → olho do 5º piso.
+    async function completar(planesId) {
+      const b = planesId * 100;
+      await entrar(planesId);
+      // retoma do piso mais alto já alcançado (pula pelo mapa do plano)
+      const pl = (await lista()).find(p => p.planesId === planesId) || {};
+      const at = n => (pl.planesLayerList || []).some(l => l.layerId === b + n && l.isActived);
+      const etapas = [
+        [4, 'transmissor normal 1→2', [61], b + 1],
+        [5, 'transmissor normal 2→3', [61], b + 4],
+        [6, 'transmissor de ouro 3→4', [71], b + 5],
+        [7, 'transmissor normal 4→5', [61], b + 6],
+      ];
+      let inicio = 0;
+      for (let i = etapas.length - 1; i >= 0; i--) if (at(etapas[i][0])) { inicio = i + 1; break; }
+      if (inicio < 3 && !(W().goldKeyCount > 0)) {          // ainda vai precisar da chave para o 3→4
+        await irCamada(b + 1);
+        await usarTransmissor([91], 'transmissor secundário');
+        await pegarChave();
+      }
+      for (let i = inicio; i < etapas.length; i++) {
+        const [, nome, tipos, origem] = etapas[i];
+        if (W().layerId !== origem) await irCamada(origem);
+        await usarTransmissor(tipos, nome);
+      }
+      if (W().layerId !== b + 7) await irCamada(b + 7);
+      const m = await ocuparMinaDoOlho(b + 9);
+      log('✔ plano completo:', m, 'no 5º piso');
+      return m;
+    }
+
+
+    return { completar, irCamada, usarTransmissor, pegarChave, lista, abrirPlanoMedio, piso1, excluir, buscarElite, entrar, sair, explorarAte, bfs, W, grade, tipoEv, nomeEv, pisarEm, depoisDaLuta, log, julgamentos: () => julgamentosLutados };
+  };
+
+  // ---------- Bot de Planos (planos médios) ----------
+  // Regra: 1º piso precisa de Mina Elite (senão exclui e abre outro); depois chave dourada → pisos 2..5 → olho do 5º piso.
+  async function loopBotPlanos(c, ativo) {
+    const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
+    const B = await criarBotPlanos(j, P, { protetor: !!cfg.protetor, log: (...a) => { status(c, 'Planos: ' + a.join(' ')); console.info('[botPlanos]', c.nome, ...a); } });
+    const ENERGIA_MIN = 1;     // só para quando a essência zerar
+    while (ativo()) {
+      if ((j.planos.energyLeft | 0) < ENERGIA_MIN) { status(c, `Planos: essência baixa (${j.planos.energyLeft}) — parado`); break; }
+      const lista = await B.lista();
+      const ativa = (pl, n) => (pl.planesLayerList || []).some(l => l.layerId === pl.planesId * 100 + n && l.isActived);
+      const pendente = lista.find(pl => ativa(pl, 3) && !ativa(pl, 9));
+      try {
+        if (pendente) { status(c, 'Planos: completando o plano ' + pendente.planesId); await B.completar(pendente.planesId); placar(c).v++; }
+        else if (lista.length < (j.planos.maxPlanesCount || 2)) { const pl = await B.buscarElite(6); await B.completar(pl.planesId); placar(c).v++; }
+        else { status(c, 'Planos: todas as vagas de plano já estão completas'); break; }
+      } catch (e) { status(c, 'Planos: ' + e.message); break; }
+      await B.sair();
+    }
+    try { await B.sair(); } catch (_) {}
+  }
+
+  // ---------- controle ----------
+  async function iniciar(modo) {
+    parar();
+    estado.modo = modo; estado.ultimoModo = modo; estado.placar.clear(); window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
+    const ex = excluidas(modo);
+    const lista = (await contas()).filter(c => !ex.has(c.id));
+    if (!lista.length) { estado.msg = 'Nenhuma conta marcada (ou logada) para esta automação.'; desenhar(); return; }
+    estado.msg = '';
+    if (modo === 'pvp' && cfg.dividirPvp !== false && !grade.on) ligarGrade(true);
+    const token = {}; estado.token = token;
+    const ativo = () => estado.token === token;
+    for (const c of lista) {
+      placar(c);
+      const fn = { pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos }[modo];
+      fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message));
+    }
+    desenhar();
+  }
+  function parar() { estado.token = null; estado.modo = null; window.__botParar = true; desenhar(); }
+  async function castelo() {
+    parar();
+    for (const c of await contas()) {
+      try {
+        const j = c.jogo;
+        if (cena(j) === 'sala') { j.salas.sair(); await dorme(1500); }
+        await j.entrarCastelo();
+      } catch (e) { console.warn('castelo', c.nome, e); }
+    }
+  }
+
+  // =====================================================================
+  //  INTERFACE — Legend Remake Plus
+  //  Trilho de ícones à direita + gaveta com as seções. F2 abre/fecha.
+  // =====================================================================
+  const ICON = {
+    diarias: '<path d="M4 5h16M4 12h16M4 19h10"/><path d="m17 17 2 2 4-4"/>',
+    pvp: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="M13 19l6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 17.5 21 6V3h-3L6.5 14.5"/><path d="M11 19l-6-6M8 16l-4 4M5 21l-2-2"/>',
+    chefao: '<path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/>',
+    arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+    campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
+    planos: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5" opacity=".5"/>',
+    minas: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
+    visual: '<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
+    config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    play: '<path d="M7 4v16l13-8z"/>',
+    castelo: '<path d="M3 21h18M5 21V9l3-2 3 2V5l1-1 1 1v4l3-2 3 2v12"/><path d="M10 21v-4h4v4"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    contas: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c2.9.3 5.5 2.6 5.5 5.8"/>',
+    dividir: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 11h18M12 11v10"/>',
+  };
+  const svg = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
+
+  // Seções (ordem do trilho) e automações
+  const SECOES = [
+    ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
+    ['campanha', 'Campanha'], ['planos', 'Bot de Planos'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
+  ];
+  const AUTOMACOES = {
+    diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
+    pvp: { titulo: 'Arena / Coliseu automático', desc: 'Cria a sala, entra na fila, luta e repete. O servidor decide Coliseu (09–11 · 21–23) ou Arena (11–13 · 19–21). Para sozinho sem entradas.', modo: 'pvp' },
+    chefao: { titulo: 'Chefão Global', desc: 'Entra no chefão assim que abrir e luta em automático.', modo: 'chefao' },
+    arredores: { titulo: 'Exploração dos Arredores', desc: 'Usa a busca automática do jogo, destrava o personagem quando prende e volta ao castelo no fim.', modo: 'arredores' },
+    campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
+    planos: { titulo: 'Bot de Planos (médios)', desc: 'Garante Mina Elite no 1º piso (senão exclui e abre outro), pega a chave dourada, sobe até o 5º piso e ocupa a mina do olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
+  };
+
+  const css = `
+  #lrp{--bg:rgba(13,15,21,.86);--bg2:rgba(255,255,255,.04);--ln:rgba(255,255,255,.08);--tx:#ece7dc;--mut:#9a958a;
+    --ouro1:#f6c75e;--ouro2:#d9892b;--red:#e11d2a;--ok:#4ade80;--azul:#7cc8ff;
+    position:fixed;top:44px;right:0;bottom:0;z-index:2147483647;display:flex;font:13px/1.4 Inter,"Segoe UI",system-ui,sans-serif;color:var(--tx);pointer-events:none}
+  #lrp *{box-sizing:border-box}
+  #lr-conteudo{right:52px !important}
+  #lrp .rail{pointer-events:auto;width:52px;background:linear-gradient(180deg,rgba(10,11,16,.92),rgba(18,12,10,.92));border-left:1px solid var(--ln);
+    display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px;backdrop-filter:blur(10px)}
+  #lrp .logo{width:38px;height:38px;border-radius:50%;background:none;display:grid;place-items:center;
+    font-weight:800;font-size:13px;letter-spacing:.5px;color:#fff;margin-bottom:6px;box-shadow:0 4px 14px rgba(225,29,42,.35);cursor:pointer}
+  #lrp .rb{position:relative;width:38px;height:38px;border-radius:10px;border:0;background:transparent;color:#b8b2a6;display:grid;place-items:center;cursor:pointer;transition:.15s}
+  #lrp .rb:hover{background:var(--bg2);color:#fff}
+  #lrp .rb.sel{background:linear-gradient(135deg,rgba(246,199,94,.18),rgba(217,137,43,.12));color:var(--ouro1);box-shadow:inset 0 0 0 1px rgba(246,199,94,.35)}
+  #lrp .rb.run::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);animation:lrpulso 1.4s infinite}
+  #lrp .rb .tip{position:absolute;right:46px;white-space:nowrap;background:#111;border:1px solid var(--ln);padding:4px 8px;border-radius:6px;font-size:12px;opacity:0;pointer-events:none;transition:.12s;color:#eee}
+  #lrp .rb:hover .tip{opacity:1}
+  #lrp .rb.on{color:var(--ouro1);background:rgba(246,199,94,.12)}
+  #lrp .esp{flex:1}
+  @keyframes lrpulso{50%{opacity:.35}}
+  #lrp .gav{pointer-events:auto;width:360px;background:var(--bg);backdrop-filter:blur(14px) saturate(1.2);border-left:1px solid var(--ln);
+    display:flex;flex-direction:column;transform:translateX(0);transition:transform .22s ease,opacity .22s;order:-1}
+  #lrp.fechado .gav{transform:translateX(30px);opacity:0;pointer-events:none;width:0;border:0}
+  #lrp .topo{padding:14px 16px 10px;border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:10px}
+  #lrp .topo h2{margin:0;font-size:15px;font-weight:700;flex:1;letter-spacing:.2px}
+  #lrp .topo small{display:block;font-weight:500;color:var(--mut);font-size:11px;margin-top:1px}
+  #lrp .x{border:0;background:var(--bg2);color:#bbb;width:28px;height:28px;border-radius:8px;cursor:pointer;display:grid;place-items:center}
+  #lrp .corpo{flex:1;overflow:auto;padding:14px 16px 18px;display:flex;flex-direction:column;gap:12px}
+  #lrp .corpo::-webkit-scrollbar{width:8px}#lrp .corpo::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:8px}
+  #lrp .card{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));border:1px solid var(--ln);border-radius:14px;padding:14px}
+  #lrp .card h3{margin:0 0 4px;font-size:14px}
+  #lrp .card p{margin:0;color:var(--mut);font-size:12px}
+  #lrp .btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:10px;padding:9px 14px;font:600 13px inherit;font-family:inherit;cursor:pointer;transition:.15s}
+  #lrp .btn.pri{background:linear-gradient(135deg,var(--ouro1),var(--ouro2));color:#1d1306;box-shadow:0 6px 18px rgba(217,137,43,.25)}
+  #lrp .btn.pri:hover{filter:brightness(1.08)}
+  #lrp .btn.stop{background:rgba(225,29,42,.15);color:#ff8a8f;box-shadow:inset 0 0 0 1px rgba(225,29,42,.4)}
+  #lrp .btn.sec{background:var(--bg2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--ln)}
+  #lrp .linha{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  #lrp .contas{display:flex;flex-direction:column;gap:8px}
+  #lrp .conta{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;padding:10px;border-radius:12px;background:var(--bg2);border:1px solid var(--ln)}
+  #lrp .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#1d1306;background:linear-gradient(135deg,var(--ouro1),var(--ouro2))}
+  #lrp .conta b{display:block;font-size:13px}
+  #lrp .conta span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--mut);font-size:11.5px;overflow:hidden;max-width:210px}
+  #lrp .badge{font:700 11px inherit;font-family:inherit;padding:4px 8px;border-radius:999px;background:rgba(74,222,128,.12);color:var(--ok);white-space:nowrap}
+  #lrp .rot{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--mut);margin:4px 2px -4px}
+  #lrp .chips{display:flex;gap:6px;flex-wrap:wrap}
+  #lrp .chip{padding:5px 10px;border-radius:999px;background:var(--bg2);border:1px solid var(--ln);font-size:12px}
+  #lrp .chip.el{color:var(--azul);border-color:rgba(124,200,255,.35)}
+  #lrp .mina{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--bg2)}
+  #lrp .mina i{font-style:normal;font-size:16px}
+  #lrp .mina .el{color:var(--azul)}
+  #lrp .barra{height:4px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:4px}
+  #lrp .barra>div{height:100%;background:linear-gradient(90deg,var(--ouro2),var(--ouro1))}
+  #lrp .mina small{color:var(--mut);font-size:11px}
+  #lrp .campo{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}
+  #lrp .campo:last-child{border:0}
+  #lrp select{background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;max-width:190px;font-family:inherit}
+  #lrp .sw{position:relative;width:38px;height:22px;flex:none}
+  #lrp .sw input{opacity:0;width:0;height:0}
+  #lrp .sw span{position:absolute;inset:0;border-radius:22px;background:rgba(255,255,255,.12);transition:.15s;cursor:pointer}
+  #lrp .sw span::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#ddd;transition:.15s}
+  #lrp .sw input:checked+span{background:linear-gradient(135deg,var(--ouro1),var(--ouro2))}
+  #lrp .sw input:checked+span::after{transform:translateX(16px);background:#fff}
+  #lrp .grade{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  #lrp .img{border-radius:10px;overflow:hidden;background:#0b0c10;border:1px solid var(--ln);cursor:pointer;position:relative;aspect-ratio:1}
+  #lrp .img img{width:100%;height:100%;object-fit:cover;display:block}
+  #lrp .img small{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);font-size:10px;padding:2px 4px;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #lrp .img.ativo{box-shadow:0 0 0 2px var(--ouro1)}
+  #lrp .vazio{color:var(--mut);font-size:12px;text-align:center;padding:14px}
+  #lrp .toast{position:fixed;right:70px;bottom:18px;background:#16120c;border:1px solid rgba(246,199,94,.4);color:var(--tx);padding:10px 14px;border-radius:12px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:13px;pointer-events:none;opacity:0;transform:translateY(8px);transition:.2s}
+  #lrp .toast.on{opacity:1;transform:none}
+  `;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'lrp'; el.className = 'fechado';
+  el.innerHTML = `
+    <div class="gav"><div class="topo"><div style="flex:1"><h2 class="tit"></h2><small class="sub"></small></div><button class="x" title="Fechar (F2)">${svg('close', 16)}</button></div><div class="corpo"></div></div>
+    <div class="rail">
+      <div class="logo" title="Legend Remake Plus"><img src="data:image/png;base64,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" alt="LR" style="width:38px;height:38px;display:block"></div>
+      ${SECOES.map(([k, n]) => `<button class="rb" data-s="${k}">${svg(k)}<span class="tip">${n}</span></button>`).join('')}
+      <div class="esp"></div>
+      <button class="rb" data-acao="dividir">${svg('dividir')}<span class="tip">Tela dividida (F3)</span></button>
+      <button class="rb" data-acao="castelo">${svg('castelo')}<span class="tip">Todas ao castelo</span></button>
+      <button class="rb" data-acao="parar" style="color:#ff8a8f">${svg('stop')}<span class="tip">Parar tudo</span></button>
+    </div>
+    <div class="toast"></div>`;
+  document.body.appendChild(el);
+  setTimeout(() => dispatchEvent(new Event('resize')), 300);   // a moldura recalcula o tamanho das abas
+  let secao = 'diarias';
+  const $ = s => el.querySelector(s);
+  const corpo = $('.corpo');
+
+  function toast(msg) { const t = $('.toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 3500); }
+  function abrir(s) { secao = s; el.classList.remove('fechado'); renderizar(); if (s === 'minas') atualizarMinas(); if (s === 'visual') listarImagens(); }
+  function alternar() { el.classList.toggle('fechado'); if (!el.classList.contains('fechado')) renderizar(); }
+
+  el.querySelector('.rail').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.acao === 'parar') { parar(); toast('Tudo parado.'); return; }
+    if (b.dataset.acao === 'dividir') { alternarGrade(); return; }
+    if (b.dataset.acao === 'castelo') { castelo(); toast('Mandando todas as contas para o castelo…'); return; }
+    if (b.dataset.s) { if (!el.classList.contains('fechado') && secao === b.dataset.s) alternar(); else abrir(b.dataset.s); }
+  });
+  $('.logo').onclick = alternar;
+  $('.x').onclick = () => el.classList.add('fechado');
+  addEventListener('keydown', e => { if (e.key === 'F2') { e.preventDefault(); alternar(); } }, true);
+  // as teclas também chegam pelas abas do jogo
+  setInterval(() => { for (const f of document.querySelectorAll('iframe')) { try { const w = f.contentWindow; if (!w.__lrF2) { w.__lrF2 = 1; w.addEventListener('keydown', e => { if (e.key === 'F2') { e.preventDefault(); alternar(); } }, true); } } catch (_) {} } }, 3000);
+
+  // =====================================================================
+  // Tela dividida: todas as contas logadas aparecem ao mesmo tempo.
+  // A conta principal fica grande em cima; as outras dividem a parte de baixo.
+  // F3 liga/desliga. Clique no nome de uma conta para trazê-la para cima.
+  // =====================================================================
+  const grade = { on: false, principal: null, timer: 0 };
+  const cssGrade = `
+  html.lrgrade #lr-conteudo{display:grid !important;gap:3px !important;background:#05060a !important;overflow:hidden !important;padding:0 !important}
+  html.lrgrade #lr-conteudo > :not(.lrg-item){display:none !important}
+  html.lrgrade .lrg-item{display:block !important;position:relative !important;inset:auto !important;left:auto !important;top:auto !important;right:auto !important;bottom:auto !important;
+    width:auto !important;height:auto !important;min-width:0 !important;min-height:0 !important;visibility:visible !important;opacity:1 !important;transform:none !important;overflow:hidden !important;margin:0 !important;z-index:auto !important}
+  html.lrgrade .lrg-item iframe{position:absolute !important;inset:0 !important;width:100% !important;height:100% !important;display:block !important;visibility:visible !important}
+  html.lrgrade .lrg-item.lrg-principal{outline:2px solid rgba(246,199,94,.55);outline-offset:-2px}
+  .lrg-rot{position:absolute;z-index:5;left:50%;top:2px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:rgba(10,10,14,.78);border:1px solid rgba(246,199,94,.35);
+    color:#f3e6c4;font:600 11px/1 system-ui,sans-serif;padding:4px 8px;border-radius:999px;cursor:pointer;user-select:none;white-space:nowrap}
+  .lrg-rot:hover{background:rgba(40,30,12,.92)} .lrg-rot b{color:#f6c75e;font-weight:700} .lrg-rot i{font-style:normal;opacity:.75}
+  html:not(.lrgrade) .lrg-rot{display:none}`;
+  const stG = document.createElement('style'); stG.textContent = cssGrade; document.head.appendChild(stG);
+
+  // cada conta = o bloco da aba que contém o iframe (filho direto da área de conteúdo)
+  function blocosDasContas() {
+    const cont = document.getElementById('lr-conteudo'); if (!cont) return { cont: null, itens: [] };
+    const itens = [];
+    for (const f of cont.querySelectorAll('iframe')) {
+      let b = f; while (b.parentElement && b.parentElement !== cont) b = b.parentElement;
+      if (b.parentElement === cont && !itens.includes(b)) itens.push(b);
+    }
+    return { cont, itens };
+  }
+  const visivel = b => { const r = b.getBoundingClientRect(); return r.width > 50 && r.height > 50 && getComputedStyle(b).visibility !== 'hidden'; };
+  function nomeDaConta(b) {
+    const f = b.querySelector('iframe'); const j = f && jogoSync(f);
+    return (j && j.jogador && (j.jogador.apelido || ('#' + j.jogador.id))) || 'carregando…';
+  }
+  function montarGrade() {
+    const { cont, itens } = blocosDasContas();
+    if (!cont || itens.length < 2) { if (grade.on) desligarGrade(true); return; }
+    if (!grade.principal || !itens.includes(grade.principal)) grade.principal = itens.find(visivel) || itens[0];
+    const outros = itens.filter(b => b !== grade.principal); const n = itens.length;
+    // colunas da parte de baixo
+    const colsBaixo = n <= 3 ? n - 1 : n <= 5 ? 2 : 3;
+    const linhasBaixo = Math.ceil(outros.length / colsBaixo);
+    cont.style.setProperty('grid-template-columns', `repeat(${colsBaixo},minmax(0,1fr))`, 'important');
+    // em cima ocupa mais espaço quando há muitas contas embaixo
+    cont.style.setProperty('grid-template-rows', `${linhasBaixo > 1 ? 1.2 : 1}fr repeat(${linhasBaixo},minmax(0,1fr))`, 'important');
+    for (const b of itens) {
+      b.classList.add('lrg-item'); b.classList.toggle('lrg-principal', b === grade.principal);
+      b.style.setProperty('order', b === grade.principal ? '0' : String(1 + outros.indexOf(b)), 'important');
+      b.style.setProperty('grid-column', b === grade.principal ? '1 / -1' : 'auto', 'important');
+      let r = b.querySelector(':scope > .lrg-rot');
+      if (!r) { r = document.createElement('div'); r.className = 'lrg-rot'; r.title = 'Trazer esta conta para cima'; r.onclick = ev => { ev.stopPropagation(); grade.principal = b; montarGrade(); avisarTamanho(); }; b.appendChild(r); }
+      const nome = nomeDaConta(b);
+      const html = b === grade.principal ? `<b>★ ${esc(nome)}</b>` : `${esc(nome)} <i>↑ trazer</i>`;
+      if (r.innerHTML !== html) r.innerHTML = html;
+    }
+  }
+  // O site manda "frente:false" para as abas que não estão selecionadas e o jogo delas cai para um
+  // ritmo de segundo plano (quase parado). Na tela dividida todas ficam "na frente", no FPS escolhido.
+  const fpsGrade = () => { const n = +cfg.fps || +localStorage.lr_fps || 60; return n >= 25 ? n : 60; };
+  function manterTodasNaFrente() {
+    if (!grade.on) return;
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const w = f.contentWindow;
+        if (!w.__lrFrenteGuard) {
+          w.__lrFrenteGuard = 1;
+          // se o site mandar "fundo" enquanto a tela está dividida, desfaz na hora
+          w.addEventListener('message', ev => {
+            const m = ev.data;
+            if (grade.on && m && m.lr === 1 && m.tipo === 'frente' && m.frente !== true) setTimeout(() => frente(w, true), 0);
+          });
+        }
+        frente(w, true);
+      } catch (_) {}
+    }
+  }
+  function frente(w, sim) { try { w.postMessage({ lr: 1, tipo: 'frente', frente: !!sim, fps: sim ? fpsGrade() : 25 }, location.origin); } catch (_) {} }
+  function avisarTamanho() {
+    dispatchEvent(new Event('resize'));
+    for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (_) {} }
+  }
+  function ligarGrade(silencioso) {
+    const { itens } = blocosDasContas();
+    if (itens.length < 2) { if (!silencioso) toast('Tela dividida precisa de 2 ou mais contas abertas.'); return false; }
+    grade.on = true; document.documentElement.classList.add('lrgrade'); montarGrade();
+    clearInterval(grade.timer); grade.timer = setInterval(() => { montarGrade(); manterTodasNaFrente(); }, 1500); manterTodasNaFrente();
+    setTimeout(avisarTamanho, 50); setTimeout(avisarTamanho, 600);
+    if (!silencioso) toast(`Tela dividida: ${itens.length} contas. F3 volta ao normal.`);
+    marcarRail(); return true;
+  }
+  function desligarGrade(silencioso) {
+    grade.on = false; clearInterval(grade.timer); document.documentElement.classList.remove('lrgrade');
+    const { cont, itens } = blocosDasContas();
+    if (cont) { cont.style.removeProperty('grid-template-columns'); cont.style.removeProperty('grid-template-rows'); }
+    for (const b of itens) { b.classList.remove('lrg-item', 'lrg-principal'); b.style.removeProperty('order'); b.style.removeProperty('grid-column'); }
+    // devolve o ritmo normal: só a aba visível fica na frente
+    for (const b of itens) { const f = b.querySelector('iframe'); if (f) frente(f.contentWindow, !b.hidden && b.getBoundingClientRect().width > 50); }
+    // volta mostrando a conta que estava em cima: clica na aba dela na barra do site, se existir
+    setTimeout(avisarTamanho, 50);
+    if (!silencioso) toast('Tela normal.');
+    marcarRail();
+  }
+  const alternarGrade = () => grade.on ? desligarGrade() : ligarGrade();
+  function marcarRail() { const b = el.querySelector('[data-acao="dividir"]'); if (b) b.classList.toggle('on', grade.on); }
+  addEventListener('keydown', e => { if (e.key === 'F3') { e.preventDefault(); alternarGrade(); } }, true);
+  setInterval(() => { for (const f of document.querySelectorAll('iframe')) { try { const w = f.contentWindow; if (!w.__lrF3) { w.__lrF3 = 1; w.addEventListener('keydown', e => { if (e.key === 'F3') { e.preventDefault(); alternarGrade(); } }, true); } } catch (_) {} } }, 3000);
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function blocoContas() {
+    const lista = [...estado.placar.values()];
+    if (!lista.length) return '';
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', diarias: '' }[estado.ultimoModo] ?? (p.v + 'V · ' + p.d + 'D'));
+    return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
+      <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
+  }
+  const ICO_EST = { ok: ['✓', 'var(--ok)', 'Feito'], hoje: ['✓', '#8fbf9a', 'Já feito hoje'], na: ['—', 'var(--mut)', 'Indisponível'], erro: ['✕', '#ff8a8f', 'Erro'], rodando: ['●', 'var(--ouro1)', 'Fazendo agora'], espera: ['○', 'var(--mut)', 'Na fila'], parado: ['■', 'var(--mut)', 'Parado'] };
+  function blocoResumoDiarias() {
+    const res = estado.resumo || {}; const ids = Object.keys(res); if (!ids.length) return '';
+    return ids.map(id => {
+      const p = estado.placar.get(+id) || {}; const lista = res[id];
+      const feitos = lista.filter(r => r.est === 'ok' || r.est === 'hoje').length;
+      const pct = Math.round(lista.filter(r => !['espera', 'rodando'].includes(r.est)).length / lista.length * 100);
+      return `<div class="card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
+        <div style="flex:1"><b>${esc(p.nome || id)}</b><div class="barra" style="margin-top:6px"><div style="width:${pct}%"></div></div></div><span class="badge">${feitos}/${lista.length}</span></div>
+        ${lista.map(r => { const [ic, cor, rot] = ICO_EST[r.est] || ICO_EST.espera; return `<div style="display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:center;padding:5px 2px;border-top:1px solid var(--ln)">
+          <span style="color:${cor};font-weight:700;text-align:center">${ic}</span><span>${esc(r.nome)}${r.est === 'erro' ? `<br><small style="color:#ff8a8f">${esc(r.msg)}</small>` : ''}</span>
+          <small style="color:${cor}">${r.est === 'ok' ? esc(r.msg) : rot}</small></div>`; }).join('')}</div>`;
+    }).join('');
+  }
+  // contas abertas agora (para escolher onde cada automação roda)
+  function contasAbertas() {
+    const l = [];
+    for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && j.jogador && j.jogador.id) l.push({ id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id) }); }
+    return l;
+  }
+  const excluidas = modo => new Set(((cfg.excluidas || {})[modo]) || []);
+  function blocoEscolhaContas(modo) {
+    const l = contasAbertas(); if (!l.length) return '';
+    const ex = excluidas(modo); const marcadas = l.filter(x => !ex.has(x.id)).length;
+    return `<div class="rot" style="margin-top:10px">Rodar em (${marcadas}/${l.length})</div><div class="chips">${l.map(x => `<label class="chip" style="cursor:pointer;display:inline-flex;gap:6px;align-items:center;${ex.has(x.id) ? 'opacity:.5' : 'box-shadow:inset 0 0 0 1px rgba(246,199,94,.5)'}"><input type="checkbox" data-conta="${x.id}" data-modo="${modo}" ${ex.has(x.id) ? '' : 'checked'} style="accent-color:#f6c75e">${esc(x.nome)}</label>`).join('')}</div>`;
+  }
+  function renderAutomacao(k) {
+    const a = AUTOMACOES[k]; const rodando = estado.modo === a.modo;
+    return `<div class="card"><h3>${a.titulo}</h3><p>${a.desc}</p>${rodando ? '' : blocoEscolhaContas(a.modo)}<div class="linha">
+      ${rodando ? `<button class="btn stop" data-parar>${svg('stop', 15)} Parar</button>` : `<button class="btn pri" data-iniciar="${a.modo}">${svg('play', 15)} Iniciar nas contas marcadas</button>`}
+      </div></div>${estado.ultimoModo === a.modo ? (a.modo === 'diarias' && estado.resumo && Object.keys(estado.resumo).length ? blocoResumoDiarias() : blocoContas()) : ''}${estado.msg ? `<p style="color:#e0a060">${esc(estado.msg)}</p>` : ''}`;
+  }
+  const sw = (k, txt, sub) => `<div class="campo"><div>${txt}${sub ? `<br><small style="color:var(--mut)">${sub}</small>` : ''}</div><label class="sw"><input type="checkbox" data-c="${k}" ${cfg[k] ? 'checked' : ''}><span></span></label></div>`;
+  function renderMinas() {
+    const partes = [];
+    for (const { nome, lista } of minasEstado.contas.values()) {
+      const e = lista.filter(m => m.elite).length, cm = lista.length - e, col = lista.reduce((a, m) => a + m.coletar, 0);
+      partes.push(`<div class="rot">${esc(nome)}</div><div class="chips"><span class="chip el">◆ ${e} elite</span><span class="chip">◇ ${cm} comum</span><span class="chip">${col} para coletar</span></div>` +
+        lista.sort((a, b) => b.elite - a.elite || a.prox - b.prox).map(m => {
+          const ciclo = 3600e3; const pct = Math.max(0, Math.min(100, 100 - (m.prox - Date.now()) / ciclo * 100));
+          return `<div class="mina"><i class="${m.elite ? 'el' : ''}">${m.elite ? '◆' : '◇'}</i><div><b>${m.elite ? 'Mina Elite' : 'Mina Comum'}</b> <small>${m.andar === 3 ? '1º piso' : m.andar === 9 ? '5º piso' : 'andar ' + m.andar}</small><br><small>${esc(m.nomePlano)} · ${m.posPlano}º no transmissor</small>
+            <div class="barra"><div style="width:${pct}%"></div></div><small>próximo em ${mmss(m.prox - Date.now())} · acaba em ${mmss(m.fim - Date.now())}</small></div><span class="badge">${m.coletar}×</span></div>`;
+        }).join(''));
+    }
+    return `<div class="card"><h3>Minas dos planos</h3><p>Atualiza sozinho a cada 2 minutos — sem abrir a janela do jogo.</p><div class="linha"><button class="btn" data-coletar>${coletando ? 'Coletando…' : 'Coletar tudo'}</button><button class="btn sec" data-minas>Atualizar agora</button></div>${sw('minasAuto', 'Coletar sozinho', 'a cada 10 minutos, em todas as contas abertas')}</div>` +
+      (partes.join('') || '<div class="vazio">Carregando minas…</div>');
+  }
+  function renderConfig() {
+    const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+cfg.campanha === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${cfg.campanha}</option>`;
+    return `<div class="card"><h3>Jogo</h3>
+      <div class="campo"><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×</small></div><select data-c="fps">${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(cfg.aberturaTeclas)}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
+      <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura</div><select data-c="campanha">${opcoesCamp}</select></div></div>
+      <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(cfg.contribuicaoOuro || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
+      <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'derrotar o Protetor de cada piso para ocupar a camada')}</div>
+      <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
+      ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus ${esc(APP.versao || '')}</p>` : ''}`;
+  }
+
+  // ---------- Visual: trocar imagens do jogo (só no app) ----------
+  let imagens = [];
+  function listarImagens() {
+    const vistos = new Map();
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        for (const e of f.contentWindow.performance.getEntriesByType('resource')) {
+          const u = e.name; if (!/\/h5\/(assets|r)\/.*\.(webp|png|jpe?g)/i.test(u)) continue;
+          const chave = u.replace(/\?.*$/, '').replace(/^https?:\/\/[^/]+/, '');
+          if (!vistos.has(chave)) vistos.set(chave, { url: u, chave, tam: e.encodedBodySize || 0 });
+        }
+      } catch (_) {}
+    }
+    imagens = [...vistos.values()].sort((a, b) => b.tam - a.tam).slice(0, 60);
+    if (secao === 'visual') renderizar();
+  }
+  const miniCache = new Map();
+  function preencherMinis() {
+    for (const im of corpo.querySelectorAll('img[data-mini]')) {
+      const t = im.dataset.mini; if (im.src) continue;
+      if (miniCache.has(t)) { im.src = miniCache.get(t); continue; }
+      fonteCastelo(t, 0.22).then(c => { const u = c.toDataURL('image/jpeg', 0.82); miniCache.set(t, u); im.src = u; }).catch(() => { im.alt = 'sem imagem'; });
+    }
+  }
+  function renderVisual() {
+    const temas = APP ? (APP.temas() || {}) : {};
+    const ativos = Object.keys(temas).filter(k => k.startsWith('/'));
+    const vc = VIS;
+    const temProprio = !!temas['castelo:proprio'];
+    const cards = TEMAS_CASTELO.filter(([id]) => id !== 'proprio' || APP).map(([id, titulo]) => {
+      const vazio = id === 'proprio' && !temProprio;
+      return `<div class="img ${vc.castelo === id ? 'ativo' : ''}" data-fcastelo="${id}" style="aspect-ratio:1.58">${vazio ? `<div style="display:grid;place-items:center;height:100%;color:var(--mut);text-align:center;padding:8px">+ escolher imagem<br><small>1596×1009</small></div>` : `<img data-mini="${id}">`}<small>${titulo}</small></div>`;
+    }).join('');
+    const blocoCastelo = `<div class="card"><h3>Tema do castelo (tela inicial)</h3><p>Troca na hora, em todas as contas — sem recarregar e sem relogar. Os temas recolorem as árvores, a grama e o céu; os prédios ficam no lugar. Também dá para usar uma imagem sua de 1596×1009.</p>
+        <div class="linha"><a class="btn sec" href="${CAST_URL(0)}" download="castelo-original.webp" style="text-decoration:none">Baixar original</a>${temProprio && vc.castelo !== 'proprio' ? '' : ''}</div></div>
+      <div class="card">${sw('particulas', 'Efeitos animados', 'pétalas na Cerejeira, neve no Inverno, folhas no Outono, vaga-lumes na Noite')}</div>
+      <div class="grade" style="grid-template-columns:1fr 1fr">${cards}</div>`;
+    const fundos = Array.from({ length: 17 }, (_, i) => i + 1);
+    const blocoBatalha = `<div class="card"><h3>Fundo das batalhas</h3><p>17 cenários de luta do servidor. O escolhido vale para todas as lutas e entra na próxima luta, sem recarregar.</p></div>
+      <div class="grade"><div class="img ${!vc.batalha ? 'ativo' : ''}" data-fbatalha="0" style="display:grid;place-items:center;color:var(--mut)">Original</div>${fundos.map(n => `<div class="img ${vc.batalha === n ? 'ativo' : ''}" data-fbatalha="${n}"><img loading="lazy" src="${BAT_URL(n)}"><small>Cenário ${n}</small></div>`).join('')}</div>`;
+    if (!APP) return blocoCastelo + blocoBatalha;
+    return blocoCastelo + blocoBatalha + `<div class="card"><h3>Trocar qualquer imagem</h3><p>Clique numa imagem que o jogo acabou de carregar e escolha uma sua para colocar no lugar. Use o mesmo tamanho da original (aparece embaixo) — folhas de sprites com tamanho diferente ficam desalinhadas.</p>
+      <div class="linha"><button class="btn sec" data-listar>Ler imagens de novo</button><button class="btn sec" data-recarregar>Recarregar abas</button><button class="btn sec" data-pasta>Abrir pasta de temas</button></div></div>
+      ${ativos.length ? `<div class="rot">Trocas ativas (${ativos.length})</div>` + ativos.map(k => `<div class="mina"><i>🖼</i><div><b>${esc(k.split('/').pop())}</b><small>${esc(k)}</small></div><button class="btn stop" data-remover="${esc(k)}" style="padding:6px 10px">Remover</button></div>`).join('') : ''}
+      <div class="rot">Imagens carregadas agora</div>
+      ${imagens.length ? `<div class="grade">${imagens.map(i => `<div class="img ${temas[i.chave] ? 'ativo' : ''}" data-trocar="${esc(i.chave)}" title="${esc(i.chave)}"><img loading="lazy" src="${esc(i.url)}"><small data-dim="${esc(i.url)}">${Math.round(i.tam / 1024)} KB</small></div>`).join('')}</div>` : '<div class="vazio">Ande pelo jogo (castelo, arredores…) e clique em "Ler imagens de novo".</div>'}`;
+  }
+  async function trocarImagem(chave) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      const buf = new Uint8Array(await f.arrayBuffer());
+      await APP.salvarTema(chave, f.name, buf);
+      toast('Imagem trocada. Clique em "Recarregar abas" para ver.'); renderizar();
+    };
+    inp.click();
+  }
+
+  // ---------- Contas (painel geral) e histórico de PvP ----------
+  const fmtN = n => { n = +n || 0; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' bi' : a >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mi' : a >= 1e4 ? Math.round(n / 1e3) + ' mil' : n.toLocaleString('pt-BR'); };
+  const NOME_CENA = { castelo: 'No castelo', batalha: 'Em batalha', sala: 'Na sala PvP', cidade: 'Nos arredores', planos: 'Nos planos', campanha: 'Na campanha', ceu: 'No céu' };
+  function linhaTaxa(est) { return est.n ? `<b style="color:${est.taxa >= 50 ? 'var(--ok)' : '#ff8a8f'}">${est.taxa}%</b> <small>(${est.v}V · ${est.d}D)</small>` : '<small style="color:var(--mut)">sem lutas</small>'; }
+  function renderContas() {
+    const cards = [];
+    for (const f of document.querySelectorAll('iframe')) {
+      const j = jogoSync(f);
+      if (!j || !j.jogador || !j.jogador.id) { cards.push(`<div class="card"><h3>Carregando…</h3><p>${f.__retomar ? 'Reconectando esta conta.' : 'A aba ainda está entrando no jogo.'}</p></div>`); continue; }
+      const g = j.jogador; const cn = j.cena && j.cena.raiz && j.cena.raiz.name;
+      const queda = j._quedaAvisada ? '<span class="chip" style="color:#ff8a8f">conexão caiu</span>' : j.sessaoTomada ? '<span class="chip" style="color:#ff8a8f">aberta em outro lugar</span>' : '<span class="chip" style="color:var(--ok)">● online</span>';
+      const hoje = estatisticas(x => x.contaId === g.id && x.t >= hojeIni());
+      const it = (rot, val) => `<div style="background:var(--bg2);border-radius:8px;padding:6px 8px"><small style="color:var(--mut)">${rot}</small><br><b>${val}</b></div>`;
+      cards.push(`<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><h3 style="margin:0;flex:1">${esc(g.apelido)} <small style="color:var(--mut);font-weight:400">nv ${g.nivel} · ${classeDe(g.job | 0)}</small></h3>${queda}</div>
+        <p style="margin:0 0 8px">${esc(NOME_CENA[cn] || cn || '—')} · ${esc((estado.placar.get(g.id) || {}).status || 'sem automação')}</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+          ${it('Poder', fmtN(g.poder))}${it('Ouro', fmtN(g.ouro))}${it('Cristais', fmtN(g.cristais))}
+          ${it('Diamantes', fmtN(g.diamantes))}${it('Vinculados', fmtN(g.diamantesVinculados))}${it('Energia', (j.mapaMundi && j.mapaMundi.energia) ?? '—')}
+          ${it('Essência', (j.castelo && j.castelo.energiaPlanos) ?? (j.planos && j.planos.energyLeft) ?? '—')}${it('PvP hoje', linhaTaxa(hoje))}${it('Minas', (() => { const m = minasEstado.contas.get(g.id); return m ? m.lista.length + ' (' + m.lista.reduce((a, x) => a + x.coletar, 0) + ' p/ coletar)' : '—'; })())}
+        </div></div>`);
+    }
+    return `<div class="card"><h3>Todas as contas</h3><p>Atualiza sozinho. A reconexão automática está ${cfg.reconectar === false ? '<b>desligada</b>' : '<b style="color:var(--ok)">ligada</b>'} (Configurações).</p>${reconexao.log.length ? `<p><small>Últimas reconexões: ${reconexao.log.slice(-3).map(r => esc(r.nome) + ' às ' + new Date(r.t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })).join(' · ')}</small></p>` : ''}</div>` +
+      (cards.join('') || '<div class="vazio">Nenhuma conta aberta.</div>');
+  }
+  function blocoHistorico() {
+    const ini = hojeIni(); const sem = Date.now() - 7 * 864e5;
+    const contasH = [...new Map(historico.map(x => [x.contaId, x.conta])).entries()];
+    const resumo = contasH.map(([id, nome]) => `<div class="campo"><div><b>${esc(nome)}</b></div><div style="text-align:right">hoje ${linhaTaxa(estatisticas(x => x.contaId === id && x.t >= ini))}<br><small>7 dias</small> ${linhaTaxa(estatisticas(x => x.contaId === id && x.t >= sem))}</div></div>`).join('');
+    const ult = [...historico].sort((a, b) => b.t - a.t).slice(0, 40).map(x => {
+      const op = x.oponentes.map(o => `${esc(o.nick)} <small style="color:var(--mut)">nv ${o.nivel} · ${o.classe}${o.poder ? ' · ' + fmtN(o.poder) : ''}${o.servidor ? ' · ' + esc(o.servidor) : ''}</small>`).join('<br>') || '<small>—</small>';
+      const cor = x.r === 'v' ? 'var(--ok)' : x.r === 'd' ? '#ff8a8f' : 'var(--mut)';
+      return `<div class="mina"><i style="color:${cor};font-style:normal;font-weight:800">${x.r === 'v' ? 'V' : x.r === 'd' ? 'D' : '?'}</i><div><small style="color:var(--mut)">${new Date(x.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.tipo} · ${esc(x.conta)}${x.aliados && x.aliados.length ? ' + ' + x.aliados.map(esc).join(', ') : ''}</small><br>${op}</div></div>`;
+    }).join('');
+    return `<div class="rot">Taxa de vitória</div>${resumo || '<div class="vazio">Nenhuma luta registrada ainda — o histórico começa na próxima Arena/Coliseu.</div>'}
+      ${ult ? `<div class="rot">Últimas lutas</div>${ult}<div class="linha" style="margin-top:8px"><button class="btn sec" data-limparhist>Apagar histórico</button></div>` : ''}`;
+  }
+  function desenharSecao() { if (!el.classList.contains('fechado')) renderizar(); }
+  setInterval(() => { if (secao === 'contas' && !el.classList.contains('fechado')) renderizar(); }, 2000);
+
+  function renderizar(soTopo = false) {
+    const nomes = Object.fromEntries(SECOES);
+    $('.tit').textContent = nomes[secao] || '';
+    $('.sub').textContent = estado.modo ? 'Rodando: ' + (AUTOMACOES[estado.modo] || {}).titulo : 'Nenhuma automação rodando';
+    el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && estado.modo === AUTOMACOES[b.dataset.s].modo)); });
+    if (el.classList.contains('fechado') || soTopo) return;
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    if (secao === 'visual') preencherMinis();
+    // dimensões reais das imagens (para o editor de visual)
+    corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
+  }
+  function desenhar() { renderizar(secao === 'config' || secao === 'visual'); }
+  function desenharMinas() { if (secao === 'minas' && !el.classList.contains('fechado')) renderizar(); }
+  setInterval(desenharMinas, 1000);
+  setInterval(() => { if (secao === 'minas') atualizarMinas(); }, 120000);
+
+  corpo.addEventListener('click', async e => {
+    const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha]'); if (!b) return;
+    const recarregar = () => { for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.location.reload(); } catch (_) {} } };
+    if (b.dataset.fcastelo) {
+      const v = b.dataset.fcastelo;
+      const nomes = Object.fromEntries(TEMAS_CASTELO);
+      if (v === 'proprio' && (!(APP.temas() || {})['castelo:proprio'] || VIS.castelo === 'proprio')) {
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+        inp.onchange = async () => { const f = inp.files[0]; if (!f) return;
+          const bmp = await createImageBitmap(f); if (bmp.width !== 1596 || bmp.height !== 1009) toast(`Atenção: sua imagem tem ${bmp.width}×${bmp.height}; o ideal é 1596×1009 (ela foi esticada).`);
+          await APP.salvarTema('castelo:proprio', f.name, new Uint8Array(await f.arrayBuffer()));
+          for (const k of [...cacheCastelo.keys()]) if (k.startsWith('proprio')) cacheCastelo.delete(k); miniCache.delete('proprio'); versaoProprio++;
+          await definirVisual('castelo', 'proprio'); toast('Castelo com a sua imagem.'); renderizar(); };
+        inp.click(); return;
+      }
+      await definirVisual('castelo', v); toast('Castelo: ' + nomes[v] + '.'); renderizar(); return;
+    }
+    if (b.dataset.fbatalha !== undefined) { const n = +b.dataset.fbatalha; await definirVisual('batalha', n); toast(n ? 'Cenário ' + n + ' nas batalhas.' : 'Batalhas com o fundo original.'); renderizar(); return; }
+    if ('pasta' in b.dataset) { APP && APP.abrirPastaTemas(); return; }
+    if (b.dataset.iniciar) { await iniciar(b.dataset.iniciar); toast('Iniciado: ' + AUTOMACOES[secao].titulo); }
+    else if ('parar' in b.dataset) { parar(); toast('Parado.'); }
+    else if ('minas' in b.dataset) atualizarMinas();
+    else if ('limparhist' in b.dataset) { if (b.dataset.conf) { historico = []; salvarHist(); toast('Histórico apagado.'); renderizar(); } else { b.dataset.conf = 1; b.textContent = 'Clique de novo para confirmar'; } }
+    else if ('coletar' in b.dataset) { b.textContent = 'Coletando…'; coletarMinas(false); }
+    else if ('listar' in b.dataset) listarImagens();
+    else if ('recarregar' in b.dataset) { for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.location.reload(); } catch (_) {} } }
+    else if (b.dataset.remover) { await APP.removerTema(b.dataset.remover); renderizar(); toast('Troca removida. Recarregue as abas.'); }
+    else if (b.dataset.trocar) trocarImagem(b.dataset.trocar);
+  });
+  corpo.addEventListener('change', e => {
+    if (e.target.dataset && e.target.dataset.conta) {
+      const modo = e.target.dataset.modo, id = +e.target.dataset.conta;
+      cfg.excluidas = cfg.excluidas || {}; const ex = new Set(cfg.excluidas[modo] || []);
+      if (e.target.checked) ex.delete(id); else ex.add(id);
+      cfg.excluidas[modo] = [...ex]; salvarCfg(); renderizar(); return;
+    }
+    const k = e.target.dataset.c; if (!k) return;
+    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? e.target.value : +e.target.value;
+    salvarCfg(); aplicarVelocidade(); toast('Configuração salva.');
+  });
+
+  // lista de campanhas para a configuração
+  (async () => {
+    for (let i = 0; i < 40 && !window.__lrCampanhas; i++) {
+      const cs = await contas(); const j = cs[0] && cs[0].jogo;
+      if (j) window.__lrCampanhas = [...j.salas.campanhas.porId.values()].filter(t => +t.Types === 0 && +t.SonTypes === 0 && +t.Capacity === 1 && +t.CampaignId < 2000);
+      else await dorme(3000);
+    }
+  })();
+
+  window.__painelLR = { iniciar, parar, castelo, contas, estado, abrir, mostrar: () => abrir(secao) };
+  renderizar();
+})();

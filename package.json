@@ -1,0 +1,41 @@
+{
+  "name": "legend-remake-plus",
+  "productName": "Legend Remake Plus",
+  "version": "1.9.0",
+  "description": "Launcher do Legend Remake com automações (diárias, arena/coliseu, chefão, arredores, campanha, bot de planos), contador de minas e troca de visual.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64",
+    "dist:zip": "electron-builder --win zip --x64"
+  },
+  "author": "Comunidade Legend Remake",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "pe-library": "^1.0.1",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "com.legendremake.plus",
+    "productName": "Legend Remake Plus",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "LegendRemakePlus-${version}-portable.exe"
+    },
+    "icon": "build/icon.png",
+    "afterPack": "build/afterPack.js"
+  }
+}

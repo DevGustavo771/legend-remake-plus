@@ -1,0 +1,24 @@
+// Ponte entre o painel (página do jogo) e o app. Só roda na janela principal (a moldura com as abas de contas).
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+const { version } = require('../package.json');
+
+contextBridge.exposeInMainWorld('lrApp', {
+  versao: 'v' + version,
+  temas: () => ipcRenderer.sendSync('lr:temas'),
+  salvarTema: (chave, nome, bytes) => ipcRenderer.invoke('lr:salvarTema', chave, nome, bytes),
+  removerTema: chave => ipcRenderer.invoke('lr:removerTema', chave),
+  abrirPastaTemas: () => ipcRenderer.invoke('lr:abrirPastaTemas'),
+  visualCfg: () => ipcRenderer.sendSync('lr:visualCfg'),
+  definirVisual: (chave, valor) => ipcRenderer.invoke('lr:definirVisual', chave, valor),
+});
+
+// Injeta o painel no mundo da página quando a moldura do launcher oficial estiver pronta
+// (a página com iframes de contas: <html class="moldura">). Nas telas de "aba" ou celular não injeta.
+const codigo = ipcRenderer.sendSync('lr:painel');
+function injetar() {
+  const modo = document.documentElement.className || '';
+  if (!/moldura/.test(modo)) return;
+  webFrame.executeJavaScript(codigo).catch(e => console.error('[Legend Remake Plus] painel', e));
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(injetar, 300));
+else setTimeout(injetar, 300);

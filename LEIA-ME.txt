@@ -1,0 +1,51 @@
+LEGEND REMAKE PLUS — launcher com automações
+============================================
+
+COMO USAR
+1. Abra "LegendRemakePlus-1.9.0-portable.exe" (não precisa instalar).
+   O Windows pode avisar "Windows protegeu o computador" porque o app não é assinado:
+   clique em "Mais informações" > "Executar assim mesmo".
+2. O app abre o site oficial do Legend Remake com as abas de contas de sempre.
+   Entre nas suas contas normalmente.
+3. O painel fica no trilho de ícones à direita. F2 abre e fecha.
+   Em cada automação, marque em quais contas ela deve rodar.
+
+SEÇÕES
+- Contas ............. ouro, diamantes, vinculados, cristais, poder, energia, essência e taxa de PvP de cada conta
+- Diárias ............ faz tudo o que estiver disponível no dia, em todas as contas
+- Arena e Coliseu .... cria sala, entra na fila, luta e repete
+- Chefão Global ...... entra quando abre e luta
+- Arredores .......... exploração automática com destravamento
+- Campanha ........... varredura com toda a energia + aceleração
+- Bot de Planos ...... planos médios: elite no 1º piso, chave dourada, pisos 2-5, olho do 5º piso
+- Visual ............. temas do castelo (cerejeira, inverno, outono, noite, místico ou imagem sua) e 17 cenários de batalha, trocados ao vivo, com efeitos animados (pétalas, neve, folhas, vaga-lumes)
+- Minas .............. contador + "Coletar tudo" (e coleta automática a cada 10 min, opcional)
+- Arena/Coliseu ...... histórico das lutas (adversário, nível, classe, resultado) e taxa de vitória por conta
+- Reconexão .......... se a conexão cair, recarrega a aba sozinho e retoma a automação
+- Configurações ...... FPS (até 240), lutas aceleradas, campanha, conquistar protetores
+
+ATALHOS
+F2 painel · F3 tela dividida (todas as contas juntas) · F5 recarregar · F11 tela cheia · F12 ferramentas de desenvolvedor
+
+O QUE AS AUTOMAÇÕES GASTAM
+- Campanha: acelera a varredura. Com o contrato dos elfos é de graça; sem ele, usa diamantes vinculados.
+- Diárias > missões de ciclo: "concluir agora" custa 10 diamantes vinculados cada (5 por dia).
+- Diárias > guilda: contribui com ouro só se você colocar um valor em Configurações > Guilda
+  (vem 0 = não contribui).
+- Bot de Planos: usa a essência do dia e os itens "bolsa do plano" médios da mochila.
+Se não quiser gastar algo, não rode a automação correspondente.
+
+AVISO
+Ferramenta feita por jogadores, sem ligação com a equipe do Legend Remake.
+Automação pode ir contra as regras do jogo: use por sua conta e risco.
+O app só conversa com o site oficial do jogo; não envia seus dados para nenhum outro lugar.
+Histórico, configurações e temas ficam só no seu computador.
+
+SENHA SECUNDÁRIA
+O bot nunca digita senha. Se o jogo pedir a senha ao excluir um plano,
+o bot para e avisa: digite no jogo e mande rodar de novo.
+
+PARA DESENVOLVER (opcional)
+  npm install
+  npm start            -> abre o app
+  npm run dist         -> gera o .exe portátil em dist/
