@@ -161,7 +161,7 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4' },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4' },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   async function modMopup(j, frame) {
@@ -507,6 +507,57 @@
       } catch (_) {}
     }
   }, 4000);
+
+  // =====================================================================
+  // Números de dano clássicos (imagens da época do Flash que ainda estão no servidor):
+  // dígitos estilizados (numberRedLow), "Crítico" desenhado e a mancha de sangue atrás.
+  // =====================================================================
+  const FILTRO_VERMELHO = [1.25, .55, .1, 0, 0, .05, .18, .02, 0, 0, .02, .05, .08, 0, 0, 0, 0, 0, 1, 0];
+  function criticoClassico(w, o, estilo) {
+    const L = w.Laya; const tira = this._tira('asset.battle.numberRedLow');
+    if (!tira || !tira.quadro(0) || !this._tira('asset.battle.CriticalDamageAsset')) return null;
+    const pic = new L.Sprite(); pic.mouseEnabled = false;
+    const fundo = new L.Sprite(), num = new L.Sprite(), rot = new L.Sprite();
+    const r = this._digitos(num, tira, o.valor, 42, 42, 31, 42);
+    const k = 1.45; num.scale(k, k);
+    if (estilo === 'vermelho') num.filters = [new L.ColorFilter(FILTRO_VERMELHO)];
+    const wn = r.w * k, hn = r.h * k;
+    this._bitmap(fundo, 'asset.battle.CriticalDamageBgAsset', -24, hn * .12, wn + 64);
+    const c = this._bitmap(rot, 'asset.battle.CriticalDamageAsset', wn - 34, -30);
+    if (o.parry) this._bitmap(rot, 'asset.battle.ParryAsset', wn - 34 + c.w, -8);
+    pic.addChild(fundo); pic.addChild(num); pic.addChild(rot);
+    const largura = wn + 40, alto = hn + 30; this.criticos++;
+    const aleat = () => (Math.random() < .5 ? -1 : 1) * Math.random();
+    if (this.criticos > 1) { pic.x = -largura / 2 + 120 * aleat(); pic.y = -alto / 2 + 60 * aleat(); } else { pic.x = -largura / 2; pic.y = -alto / 2; }
+    return this._animar(pic, true, true);
+  }
+  function normalClassico(w, o, estilo) {
+    const L = w.Laya; const tira = this._tira('asset.battle.numberRedLow');
+    if (!tira || !tira.quadro(0)) return null;
+    const pic = new L.Sprite(); pic.mouseEnabled = false;
+    const r = this._digitos(pic, tira, o.valor, 42, 42, 31, 42);
+    if (estilo === 'vermelho') pic.filters = [new L.ColorFilter(FILTRO_VERMELHO)];
+    if (o.parry) this._bitmap(pic, 'asset.battle.ParryAsset', r.w, 6);
+    pic.x = -r.w / 2; pic.y = -r.h / 2;
+    return this._animar(pic, false, false);
+  }
+  function instalarNumeros(f) {
+    const w = f.contentWindow; if (!w || !w.__baseJs || w.__lrNumeros) return;
+    w.__lrNumeros = 1;
+    w.eval(`import('/h5/${w.__baseJs}js/batalha/numeros.js')`).then(m => {
+      const P = m.FabricaNumeros && m.FabricaNumeros.prototype; if (!P || P.__lrOrig) return;
+      const orig = P.__lrOrig = P.criar;
+      P.criar = function (o) {
+        try {
+          const est = cfg.estiloCritico || 'vermelho';
+          if (!o.add && o.tipo === 2 && est !== 'novo') { const r = criticoClassico.call(this, w, o, est); if (r) return r; }
+          if (!o.add && o.tipo === 1 && cfg.danoNormalClassico) { const r = normalClassico.call(this, w, o, est === 'novo' ? 'vermelho' : est); if (r) return r; }
+        } catch (e) { console.warn('[painelLR] números de dano', e); }
+        return orig.call(this, o);
+      };
+    }).catch(() => { w.__lrNumeros = 0; });
+  }
+  setInterval(() => { for (const f of document.querySelectorAll('iframe')) { try { instalarNumeros(f); } catch (_) {} } }, 3000);
 
   // garante o acesso ao jogo de cada aba mesmo sem automação rodando (para o Auto da luta)
   setInterval(() => { contas().catch(() => {}); }, 5000);
@@ -1464,11 +1515,15 @@
         <div class="linha"><a class="btn sec" href="${CAST_URL(0)}" download="castelo-original.webp" style="text-decoration:none">Baixar original</a>${temProprio && vc.castelo !== 'proprio' ? '' : ''}</div></div>
       <div class="card">${sw('particulas', 'Efeitos animados', 'pétalas na Cerejeira, neve no Inverno, folhas no Outono, vaga-lumes na Noite')}</div>
       <div class="grade" style="grid-template-columns:1fr 1fr">${cards}</div>`;
+    const opcCrit = [['vermelho', 'Clássico vermelho forte'], ['flash', 'Clássico dourado (original do Flash)'], ['novo', 'Atual do jogo']];
+    const blocoNumeros = `<div class="card"><h3>Números de dano</h3><p>Volta o visual antigo do crítico: números estilizados, "Crítico" desenhado e a mancha de sangue atrás (imagens originais da época do Flash). Vale a partir da próxima luta.</p>
+      <div class="campo"><div>Crítico</div><select data-c="estiloCritico">${opcCrit.map(([v, n]) => `<option value="${v}" ${(cfg.estiloCritico || 'vermelho') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      ${sw('danoNormalClassico', 'Dano normal com números clássicos', 'usa os mesmos números antigos no dano comum')}</div>`;
     const fundos = Array.from({ length: 17 }, (_, i) => i + 1);
     const blocoBatalha = `<div class="card"><h3>Fundo das batalhas</h3><p>17 cenários de luta do servidor. O escolhido vale para todas as lutas e entra na próxima luta, sem recarregar.</p></div>
       <div class="grade"><div class="img ${!vc.batalha ? 'ativo' : ''}" data-fbatalha="0" style="display:grid;place-items:center;color:var(--mut)">Original</div>${fundos.map(n => `<div class="img ${vc.batalha === n ? 'ativo' : ''}" data-fbatalha="${n}"><img loading="lazy" src="${BAT_URL(n)}"><small>Cenário ${n}</small></div>`).join('')}</div>`;
-    if (!APP) return blocoCastelo + blocoBatalha;
-    return blocoCastelo + blocoBatalha + `<div class="card"><h3>Trocar qualquer imagem</h3><p>Clique numa imagem que o jogo acabou de carregar e escolha uma sua para colocar no lugar. Use o mesmo tamanho da original (aparece embaixo) — folhas de sprites com tamanho diferente ficam desalinhadas.</p>
+    if (!APP) return blocoCastelo + blocoNumeros + blocoBatalha;
+    return blocoCastelo + blocoNumeros + blocoBatalha + `<div class="card"><h3>Trocar qualquer imagem</h3><p>Clique numa imagem que o jogo acabou de carregar e escolha uma sua para colocar no lugar. Use o mesmo tamanho da original (aparece embaixo) — folhas de sprites com tamanho diferente ficam desalinhadas.</p>
       <div class="linha"><button class="btn sec" data-listar>Ler imagens de novo</button><button class="btn sec" data-recarregar>Recarregar abas</button><button class="btn sec" data-pasta>Abrir pasta de temas</button></div></div>
       ${ativos.length ? `<div class="rot">Trocas ativas (${ativos.length})</div>` + ativos.map(k => `<div class="mina"><i>🖼</i><div><b>${esc(k.split('/').pop())}</b><small>${esc(k)}</small></div><button class="btn stop" data-remover="${esc(k)}" style="padding:6px 10px">Remover</button></div>`).join('') : ''}
       <div class="rot">Imagens carregadas agora</div>
@@ -1577,7 +1632,7 @@
       cfg.excluidas[modo] = [...ex]; salvarCfg(); renderizar(); return;
     }
     const k = e.target.dataset.c; if (!k) return;
-    cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? e.target.value : +e.target.value;
+    const v = e.target.value; cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? v : (v !== '' && !isNaN(+v) ? +v : v);
     salvarCfg(); aplicarVelocidade(); toast('Configuração salva.');
   });
 

@@ -2,7 +2,7 @@ LEGEND REMAKE PLUS — launcher com automações
 ============================================
 
 COMO USAR
-1. Abra "LegendRemakePlus-1.9.0-portable.exe" (não precisa instalar).
+1. Abra "LegendRemakePlus-1.10.0-portable.exe" (não precisa instalar).
    O Windows pode avisar "Windows protegeu o computador" porque o app não é assinado:
    clique em "Mais informações" > "Executar assim mesmo".
 2. O app abre o site oficial do Legend Remake com as abas de contas de sempre.
@@ -18,7 +18,7 @@ SEÇÕES
 - Arredores .......... exploração automática com destravamento
 - Campanha ........... varredura com toda a energia + aceleração
 - Bot de Planos ...... planos médios: elite no 1º piso, chave dourada, pisos 2-5, olho do 5º piso
-- Visual ............. temas do castelo (cerejeira, inverno, outono, noite, místico ou imagem sua) e 17 cenários de batalha, trocados ao vivo, com efeitos animados (pétalas, neve, folhas, vaga-lumes)
+- Visual ............. temas do castelo (cerejeira, inverno, outono, noite, místico ou imagem sua) e 17 cenários de batalha, trocados ao vivo, com efeitos animados (pétalas, neve, folhas, vaga-lumes) e números de dano clássicos (crítico vermelho da época do Flash)
 - Minas .............. contador + "Coletar tudo" (e coleta automática a cada 10 min, opcional)
 - Arena/Coliseu ...... histórico das lutas (adversário, nível, classe, resultado) e taxa de vitória por conta
 - Reconexão .......... se a conexão cair, recarrega a aba sozinho e retoma a automação
