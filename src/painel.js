@@ -4,6 +4,159 @@
   if (window.__painelLR) { window.__painelLR.mostrar(); return; }
   window.__painelLR = { carregando: true };
 
+  // ---------- módulos do jogo (funciona com e sem empacotamento) ----------
+  // Resolve módulos do jogo mesmo depois do empacotamento (js/c/*.js com nomes curtos).
+  // Uso: await __lrMod(w, 'app/jogo_atual.js') → objeto com os nomes ORIGINAIS (jogoAtual, OPCOES_FPS…).
+  (function (raiz) {
+    const cache = raiz.__lrModCache = raiz.__lrModCache || {};   // por versão: { chunks: Map, mods: {} }
+
+    async function texto(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); return r.text(); }
+
+    async function versao(w) {
+      const base = '/h5/' + w.__baseJs + 'js/';
+      let v = cache[base];
+      if (v) return v.pronto;
+      v = cache[base] = { base, chunks: new Map(), mods: {}, janelas: new WeakMap() };
+      v.pronto = (async () => {
+        const main = await texto(base + 'main.js');
+        v.empacotado = /from\s*["']\.\/c\/[A-Za-z0-9_-]+\.js["']/.test(main);
+        if (!v.empacotado) return v;
+        const fila = [...main.matchAll(/["']\.\/c\/([A-Za-z0-9_-]+\.js)["']/g)].map(m => m[1]);
+        while (fila.length) {
+          const lote = fila.splice(0, 32);
+          await Promise.all(lote.map(async n => {
+            if (v.chunks.has(n)) return; v.chunks.set(n, '');
+            try {
+              const t = await texto(base + 'c/' + n); v.chunks.set(n, t);
+              for (const m of t.matchAll(/["']\.\/([A-Za-z0-9_-]+\.js)["']/g)) if (!v.chunks.has(m[1])) fila.push(m[1]);
+            } catch (_) { v.chunks.delete(n); }
+          }));
+        }
+        return v;
+      })();
+      return v.pronto;
+    }
+
+    // nomes exportados pelo arquivo original (o servidor ainda serve as cópias soltas)
+    // valor de uma declaração até a vírgula/ponto e vírgula do mesmo nível
+    function valorEm(t, i) {
+      let d = 0, s = i, q = null;
+      for (; i < t.length && i - s < 400; i++) {
+        const c = t[i];
+        if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+        if (c === '"' || c === "'" || c === '`') { q = c; continue; }
+        if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) { if (d === 0) break; d--; }
+        else if (d === 0 && (c === ',' || c === ';' || c === '\n')) break;
+      }
+      return t.slice(s, i);
+    }
+    const PAL = new Set(['true', 'false', 'null', 'undefined', 'new', 'return', 'function', 'typeof', 'void', 'this', 'let', 'const', 'var', 'if', 'else', 'for', 'of', 'in', 'try', 'catch']);
+    const normaliza = v => v.replace(/\btrue\b/g, '!0').replace(/\bfalse\b/g, '!1').replace(/'/g, '"').replace(/\s+/g, '')
+      .replace(/(^|[^.\w$])([A-Za-z_$][\w$]*)/g, (m, a, id) => PAL.has(id) ? m : a + 'X');
+    function exportsOriginais(t) {
+      const out = [];
+      for (const m of t.matchAll(/export\s+(?:async\s+)?(function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)\s*(=?)/g)) {
+        const ini = m[3] ? normaliza(valorEm(t, m.index + m[0].length)) : '';
+        out.push({ nome: m[2], tipo: m[1], ini });
+      }
+      for (const m of t.matchAll(/export\s*\{([^}]*)\}/g))
+        for (const p of m[1].split(',')) { const s = p.trim().split(/\s+as\s+/); if (s[0]) out.push({ nome: (s[1] || s[0]).trim(), tipo: '?', ini: '' }); }
+      return out;
+    }
+
+    function mapaExport(t) {   // export{a,c as b} → local→[aliases]
+      const mp = new Map();
+      for (const m of t.matchAll(/export\s*\{([^}]*)\}/g))
+        for (const p of m[1].split(',')) { const s = p.trim().split(/\s+as\s+/); if (!s[0]) continue; const loc = s[0].trim(), al = (s[1] || s[0]).trim(); if (!mp.has(loc)) mp.set(loc, []); mp.get(loc).push(al); }
+      return mp;
+    }
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    // acha, num chunk, o nome local de um export original
+    // esbuild keepNames: "f(local,"nome")" ou "local=f(<valor>,"nome")"; segue "var X=local" se preciso
+    function porMarca(t, nome, exp) {
+      const alvo = ',"' + nome + '")';
+      for (let k = t.indexOf(alvo); k >= 0; k = t.indexOf(alvo, k + 1)) {
+        let d = 0, i = k - 1, q = null;
+        for (; i >= 0 && k - i < 4000; i--) {
+          const c = t[i];
+          if (q) { if (c === q && t[i - 1] !== '\\') q = null; continue; }
+          if (c === '"' || c === "'" || c === '`') { q = c; continue; }
+          if (')]}'.includes(c)) d++; else if ('([{'.includes(c)) { if (d === 0) break; d--; }
+        }
+        if (i < 0 || t[i] !== '(') continue;
+        const fn = /[A-Za-z_$][\w$]*$/.exec(t.slice(Math.max(0, i - 40), i)); if (!fn) continue;
+        const antes = t.slice(Math.max(0, i - fn[0].length - 60), i - fn[0].length);
+        let loc = null;
+        const atrib = /([A-Za-z_$][\w$]*)\s*=\s*$/.exec(antes);
+        if (atrib) loc = atrib[1];
+        else { const a = /^\s*([A-Za-z_$][\w$]*)\s*,/.exec(t.slice(i + 1, k + 1)); if (a) loc = a[1]; }
+        if (!loc) continue;
+        if (exp.has(loc)) return loc;
+        const al = new RegExp('(?:\\bvar|\\blet|\\bconst|,)\\s*([A-Za-z_$][\\w$]*)\\s*=\\s*' + esc(loc) + '\\s*[,;]').exec(t);
+        if (al && exp.has(al[1])) return al[1];
+        return loc;
+      }
+      return null;
+    }
+    function localDe(t, e, exp, usados) {
+      const pm = porMarca(t, e.nome, exp);
+      if (pm && exp.has(pm)) return pm;
+      if (e.ini) {   // const: mesmo valor (nomes trocados por X), entre os exportados ainda livres, na ordem do arquivo
+        for (const m of t.matchAll(/(?:\bvar|\blet|\bconst|,)\s*([A-Za-z_$][\w$]*)\s*=(?!=|>)/g)) {
+          const loc = m[1]; if (!exp.has(loc) || usados.has(loc)) continue;
+          if (normaliza(valorEm(t, m.index + m[0].length)) === e.ini) return loc;
+        }
+      }
+      if (exp.has(e.nome) && !usados.has(e.nome)) return e.nome;
+      return null;
+    }
+
+    async function lrMod(w, caminho, seco) {
+      const v = await versao(w);
+      if (!v.empacotado) return w.eval(`import('${v.base}${caminho}')`);
+      const ch = caminho;
+      if (!v.mods[ch]) v.mods[ch] = (async () => {
+        const orig = exportsOriginais(await texto(v.base + caminho));
+        if (!orig.length) throw new Error('sem exports: ' + caminho);
+        // chunk com mais marcas de nome das funções/classes
+        let melhor = null, pts = 0;
+        for (const [n, t] of v.chunks) {
+          if (!t) continue; let p = 0;
+          for (const e of orig) if (t.includes('"' + e.nome + '")')) p += 2;
+          if (p > pts) { pts = p; melhor = n; }
+        }
+        if (!melhor) throw new Error('módulo não encontrado no pacote: ' + caminho);
+        const t = v.chunks.get(melhor); const exp = mapaExport(t);
+        const mapa = {}; const falta = []; const usados = new Set();
+        // funções/classes primeiro (marcadas pelo nome), depois as constantes
+        for (const e of [...orig].sort((a, b) => (a.ini ? 1 : 0) - (b.ini ? 1 : 0))) {
+          const loc = localDe(t, e, exp, usados); const al = loc && exp.get(loc);
+          if (al) { usados.add(loc); mapa[e.nome] = al[0]; } else falta.push(e.nome);
+        }
+        return { chunk: melhor, mapa, falta };
+      })();
+      v.mods[ch].catch(() => { delete v.mods[ch]; });
+      const info = await v.mods[ch];
+      if (seco) return info;
+      // o mapeamento vale para a versão inteira; o módulo é de CADA aba (cada uma tem o seu jogo)
+      let porJanela = v.janelas.get(w); if (!porJanela) { porJanela = {}; v.janelas.set(w, porJanela); }
+      if (!porJanela[caminho]) {
+        porJanela[caminho] = (async () => {
+          const mod = await w.eval(`import('${v.base}c/${info.chunk}')`);
+          const obj = {};
+          for (const [n, al] of Object.entries(info.mapa)) Object.defineProperty(obj, n, { enumerable: true, get: () => mod[al] });
+          Object.defineProperty(obj, '__lr', { value: { chunk: info.chunk, falta: info.falta } });
+          return obj;
+        })();
+        porJanela[caminho].catch(() => { delete porJanela[caminho]; });
+      }
+      return porJanela[caminho];
+    }
+    raiz.__lrMod = lrMod;
+  })(typeof window !== 'undefined' ? window : globalThis);
+  const lrMod = (w, caminho) => window.__lrMod(w, caminho);
+
   const dorme = ms => new Promise(r => setTimeout(r, ms));
   const APP = window.lrApp || null;           // ponte do app Electron (temas, versão); ausente no navegador
   const PVP = 1;
@@ -14,7 +167,7 @@
     if (!w || !w.__baseJs) return null;
     // a aba pode ter sido recarregada: o módulo guardado seria do jogo antigo ("morto")
     if (!frame.__jogoMod || frame.__jogoWin !== w || frame.__jogoDoc !== w.document) {
-      frame.__jogoMod = await w.eval(`import('/h5/${w.__baseJs}js/app/jogo_atual.js')`); frame.__jogoWin = w; frame.__jogoDoc = w.document;
+      frame.__jogoMod = await lrMod(w, 'app/jogo_atual.js'); frame.__jogoWin = w; frame.__jogoDoc = w.document;
     }
     const j = frame.__jogoMod.jogoAtual();
     return j && j.socket && j.jogador && j.jogador.id ? j : null;
@@ -36,8 +189,16 @@
         if (j) lista.push({ id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f });
       } catch (e) { /* aba ainda carregando */ }
     }
+    vistas.clear(); for (const c of lista) vistas.set(c.id, c.nome);
     return lista;
   }
+  // contas logadas conhecidas (atualizado em segundo plano; abas recarregadas entram sozinhas)
+  const vistas = new Map();
+  setInterval(async () => {
+    const antes = [...vistas.keys()].join(',');
+    try { await contas(); } catch (_) {}
+    if ([...vistas.keys()].join(',') !== antes && typeof desenharSecao === 'function') { try { desenharSecao(); } catch (_) {} }
+  }, 3000);
 
   const cena = j => (j.cena && j.cena.raiz && j.cena.raiz.name) || '';
   async function esperaCena(j, nomes, ms) {
@@ -95,24 +256,43 @@
     status(c, 'Parado');
   }
 
-  // ---------- Chefão Global (experimental) ----------
+  // ---------- Chefão Global ----------
+  // Validado ao vivo (Dragão Infernal, 17h): quando o estado vira 0 (aberto) entra pela mesma função da janela
+  // do jogo (entrarPelaJanela → 8258). O jogo leva ao mapa do chefão ("campanha") e começa a luta sozinho;
+  // ao morrer (resultado 2) volta ao mapa e reentra na luta por conta própria. O painel só liga o Auto,
+  // conta as lutas e volta ao castelo quando o chefão fecha.
   async function loopChefao(c, ativo) {
-    const j = c.jogo; const cm = j.chefeMundial;
-    while (ativo()) {
-      try {
-        if (cena(j) === 'batalha') { status(c, 'Batendo no chefão'); await esperaCena(j, ['ceu', 'castelo', 'campanha'], 300000); continue; }
-        const tpls = await cm.templates();
-        const aberto = tpls.find(t => cm.estado(t) === 0);
-        if (!aberto) { status(c, 'Nenhum chefão aberto'); await dorme(15000); continue; }
-        const cid = aberto.ID || aberto.Id || aberto.id || aberto.CampaignId;
-        status(c, 'Entrando no chefão ' + cid);
-        cm.enviarEntrada(cid);
-        await dorme(8000);
-      } catch (e) { status(c, 'Erro: ' + e.message); await dorme(10000); }
-    }
-    status(c, 'Parado');
+    let j = c.jogo; const cm = () => j.chefeMundial; let lutas = 0, entrouEm = 0;
+    const off = j.socket.ao(4103, () => { if (cena(j) === 'batalha' || cena(j) === 'campanha') { lutas++; placar(c).v = lutas; } });
+    try {
+      while (ativo()) {
+        try {
+          const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
+          try { cm().pedirEstados && cm().pedirEstados(); } catch (_) {}
+          const tpls = await cm().templates();
+          const aberto = tpls.find(t => cm().estado(t) === 0);
+          const cn = cena(j);
+          if (cn === 'batalha') { status(c, `Lutando com o chefão (${lutas} luta${lutas === 1 ? '' : 's'} até agora)`); await dorme(3000); continue; }
+          if (cn === 'campanha') {
+            if (!aberto && entrouEm) { status(c, 'Chefão encerrado — voltando ao castelo'); await irCastelo(j); break; }
+            status(c, 'No mapa do chefão — aguardando a próxima luta'); await dorme(3000); continue;
+          }
+          if (!aberto) {
+            const prox = tpls.filter(t => cm().estado(t) === 1).map(t => (t.CampaignName || 'Chefão') + ' (' + (t.OpenTime || '') + ')').join(' · ');
+            status(c, entrouEm ? `Chefão encerrado · ${lutas} lutas` : 'Esperando abrir' + (prox ? ': ' + prox : ''));
+            if (entrouEm) break;
+            await dorme(5000); continue;
+          }
+          if (Date.now() - entrouEm < 20000) { await dorme(2000); continue; }
+          status(c, 'Entrando no ' + (aberto.CampaignName || 'chefão'));
+          entrouEm = Date.now();
+          await cm().entrarPelaJanela(aberto);
+          await esperaCena(j, ['campanha', 'batalha'], 15000);
+        } catch (e) { status(c, 'Chefão: ' + e.message); await dorme(5000); }
+      }
+    } finally { try { off(); } catch (_) {} }
+    if (!ativo()) status(c, 'Parado');
   }
-
 
   // ---------- Arredores (exploração / Astrolábio) ----------
   // Usa a busca automática do próprio jogo (botão de auto pesquisa) e vigia travamentos.
@@ -161,17 +341,26 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4' },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
+  // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite']);
+  cfg.porConta = cfg.porConta || {};
+  const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
+  function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
+    const id = idDe(c); const p = id != null && cfg.porConta[id];
+    return p && POR_CONTA.has(k) && Object.prototype.hasOwnProperty.call(p, k) ? p[k] : cfg[k];
+  }
+  let editConta = null;   // conta sendo editada no painel (null = padrão para todas)
   async function modMopup(j, frame) {
     const w = frame.contentWindow;
-    if (!frame.__mopMod) frame.__mopMod = await w.eval(`import('/h5/${w.__baseJs}js/ui/janelas/mopup.js')`);
+    if (!frame.__mopMod) frame.__mopMod = await lrMod(w, 'ui/janelas/mopup.js');
     return frame.__mopMod;
   }
   const temContratoElfo = j => { const e = j.eventos1; return !!(e && e.config && e.config.KING_CONTRACT && e.temReiAtivo && e.temReiAtivo(4)); };
   async function loopCampanha(c, ativo) {
-    const j = c.jogo; const mop = await modMopup(j, c.frame); const cid = +cfg.campanha;
+    const j = c.jogo; const mop = await modMopup(j, c.frame); const cid = +cc(c, 'campanha');
     const tpl = j.salas.campanhas.template(cid);
     const nomeCamp = tpl ? tpl.CampaignName : ('#' + cid);
     const envia = (...a) => mop.enviarVarredura(j, ...a);
@@ -206,7 +395,7 @@
   const FPS_EXTRAS = [60, 90, 120, 180, 240];
   async function modFps(frame) {
     const w = frame.contentWindow;
-    if (!frame.__fpsMod) frame.__fpsMod = await w.eval(`import('/h5/${w.__baseJs}js/app/fps.js')`);
+    if (!frame.__fpsMod) frame.__fpsMod = await lrMod(w, 'app/fps.js');
     return frame.__fpsMod;
   }
   async function aplicarVelocidade() {
@@ -231,16 +420,48 @@
     return TECLA_SLOT[k] ? hud.itemPorNum(TECLA_SLOT[k]) : null;
   }
   // runa não usa 'habilitado'; a vez do jogador é vista pelas habilidades normais da barra
-  const minhaVez = hud => !!(hud && (hud.heroiItens || []).some(x => x && x.habilitado));
+  const modoPet = hud => !!(hud && hud.petCont && hud.petCont.visible);
+  const minhaVez = hud => !!(hud && ((modoPet(hud) ? hud.petItens : hud.heroiItens) || []).some(x => x && x.habilitado));
   const pronto = (it, hud) => it && it.visible !== false && it._data && !it.emCd && !it.trancado && (it.runa ? minhaVez(hud) : it.habilitado);
+  // a luta veio do mapa do chefão mundial (mapas 5000–5100)?
+  function lutaDeChefe(j) { try { const a = j.cenaCeu; const m = a && a.raiz && a.raiz.name === 'campanha' ? +a.mapaId || 0 : 0; return m >= 5000 && m <= 5100; } catch (_) { return false; } }
+  const teclasDe = txt => String(txt || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
+  function rotacaoChefe(j, c) {
+    if (c.auto) c.definirAuto(false);
+    const pet = modoPet(c.hud);
+    const seq = teclasDe(cc(j.jogador.id, pet ? 'chefeTeclasPet' : 'chefeTeclas')); if (!seq.length) return;
+    const r = c.__lrRot || (c.__lrRot = { i: 0, ult: 0, pet });
+    if (r.pet !== pet) { r.pet = pet; r.i = 0; }              // virou pet (ou voltou): começa a outra sequência do início
+    if (!c.liberada || Date.now() - r.ult < 1200 || !minhaVez(c.hud)) return;
+    for (let n = 0; n < seq.length; n++) {                     // próxima tecla pronta da sequência (pula as em recarga)
+      const idx = (r.i + n) % seq.length; const it = itemDaTecla(c.hud, seq[idx]);
+      if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); r.i = (idx + 1) % seq.length; return; }
+    }
+  }
+  // Ressuscitar na hora no chefão = botão "Batalhar" + "não alertar mais" + OK (paga com diamantes/vinculados) e volta ao chefão
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); if (!j || !j.jogador || !cc(j.jogador.id, 'chefeRenascer')) continue; const cn = j && j.cena; const ev = cn && cn.evento; const r = ev && ev.renascer;
+        if (!cn || !cn.raiz || cn.raiz.name !== 'campanha' || !r || r.destroyed || typeof r._enviar !== 'function') continue;
+        const p = cn.proprio; if (!p || p.estado !== 1) continue;            // só quando morreu
+        if (Date.now() - (ev.__lrPago || 0) < 6000) continue;
+        const g = j.jogador; if ((+g.diamantes || 0) + (+g.diamantesVinculados || 0) < (r._luta || 3)) continue;
+        ev.__lrPago = Date.now();
+        r._enviar(true);
+        setTimeout(() => { try { if (cn.raiz && !cn.raiz.destroyed) ev.irAoChefe(); } catch (_) {} }, 1500);
+        console.info('[painelLR] chefão: ressuscitou na hora', g.apelido);
+      } catch (_) {}
+    }
+  }, 1000);
   setInterval(() => {
     for (const f of document.querySelectorAll('iframe')) {
       try {
         const j = jogoSync(f); const c = j && j.cena;
         if (!c || !c.raiz || c.raiz.name !== 'batalha' || c.acabou) continue;
         const pvp = c.prep && c.prep.battleType === 10;   // salas de Arena/Coliseu
-        const seq = String(cfg.aberturaTeclas || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
-        if (pvp && cfg.aberturaPvp !== false && seq.length) {
+        const idc = j.jogador && j.jogador.id; const seq = String(cc(idc, 'aberturaTeclas') || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
+        if (pvp && cc(idc, 'aberturaPvp') !== false && seq.length) {
           const ab = c.__lrAbertura || (c.__lrAbertura = { i: 0, t0: Date.now(), ult: 0 });
           if (ab.i < seq.length && Date.now() - ab.t0 < 30000) {
             if (c.auto) c.definirAuto(false);                       // abertura manual primeiro
@@ -251,7 +472,9 @@
             continue;
           }
         }
-        if (cfg.autoLuta === false || c.auto) continue;
+        // Chefão Global com sequência de skills (sem Auto): uma sequência no modo personagem e outra no modo pet
+        if (lutaDeChefe(j) && cc(idc, 'chefeModo') === 'rotacao') { rotacaoChefe(j, c); continue; }
+        if (cc(idc, 'autoLuta') === false || c.auto) continue;
         if (typeof c.definirAuto === 'function' && (!c.permiteAuto || c.permiteAuto())) { c.definirAuto(true); console.info('[painelLR] Auto ligado na luta', j.jogador && j.jogador.apelido); }
       } catch (_) {}
     }
@@ -544,8 +767,14 @@
   function instalarNumeros(f) {
     const w = f.contentWindow; if (!w || !w.__baseJs || w.__lrNumeros) return;
     w.__lrNumeros = 1;
-    w.eval(`import('/h5/${w.__baseJs}js/batalha/numeros.js')`).then(m => {
-      const P = m.FabricaNumeros && m.FabricaNumeros.prototype; if (!P || P.__lrOrig) return;
+    const achar = async () => {
+      try { const m = await lrMod(w, 'batalha/numeros.js'); if (m.FabricaNumeros) return m.FabricaNumeros.prototype; } catch (_) {}
+      const j = jogoSync(f); const n = j && j.cena && j.cena.numeros;   // pacote novo: classe interna, pega pela instância da batalha
+      if (n && n.criar) return Object.getPrototypeOf(n);
+      throw new Error('ainda sem batalha');
+    };
+    achar().then(P => {
+      if (!P || P.__lrOrig) return;
       const orig = P.__lrOrig = P.criar;
       P.criar = function (o) {
         try {
@@ -572,7 +801,7 @@
   const marcarHoje = (c, k) => localStorage.setItem(chaveDia(c, k), '1');
   async function importar(c, caminho) {
     const w = c.frame.contentWindow; c.frame.__mods = c.frame.__mods || {};
-    if (!c.frame.__mods[caminho]) c.frame.__mods[caminho] = await w.eval(`import('/h5/${w.__baseJs}js/${caminho}')`);
+    if (!c.frame.__mods[caminho]) c.frame.__mods[caminho] = await lrMod(w, caminho);
     return c.frame.__mods[caminho];
   }
   async function irCastelo(j) {
@@ -605,18 +834,29 @@
     }
   }
   // Missões de ciclo: 5× "concluir agora" (10 diamantes vinculados cada) — usa a mesma função do botão do jogo
+  // O jogo agora pergunta antes (10 diamantes, "Diamante vinculado prioritário" / "Não alertar mais"):
+  // liga as mesmas marcas que a janela liga ao confirmar com "Não alertar mais" + vinculado prioritário.
   async function etapaCiclo(c) {
     const j = c.jogo; const mod = await importar(c, 'ui/janelas/missoes_rotina.js'); const rot = j.rotina;
-    for (let i = 0; i < 5; i++) {
+    const prog = () => { const t = tarefaDiaria(j, 56); return t ? t.curCount | 0 : null; };
+    let semAvanco = 0;
+    for (let i = 0; i < 8; i++) {
+      if (tarefaFeita(j, 56) === true) return;
+      const antes = prog();
       try { if (!rot.ativa || !rot.ativa()) { rot.aceitar(); await dorme(1500); } } catch (_) {}
+      rot.completeRingTaskFlag = true; rot.completeRingTaskUseBind = true;
       await mod.concluirJa(j); await dorme(2500);
+      const depois = prog();
+      if (antes != null && depois != null && depois <= antes) { if (++semAvanco >= 2) throw new Error('não avançou (sem diamantes ou ciclos do dia esgotados?)'); }
+      else semAvanco = 0;
+      if (antes == null && i >= 4) return;   // sem a lista do jogo: faz 5 como antes
     }
   }
   // Guilda: contribuição de ouro (valor nas Configurações; 0 = não contribui), bênção 2×, entrar no eremitério
   async function etapaGuilda(c) {
     const j = c.jogo; const g = j.guilda;
-    if (!g.temGuilda || !g.temGuilda()) throw new Error('sem guilda');
-    const doar = Math.max(0, Math.floor(+String(cfg.contribuicaoOuro || 0).replace(/\D/g, '') || 0));
+    if (!temGuilda(j)) throw new Error('sem guilda');
+    const doar = Math.max(0, Math.floor(+String(cc(c, 'contribuicaoOuro') || 0).replace(/\D/g, '') || 0));
     if (doar > 0 && !(g.todayOffer > 0) && (j.jogador.ouro || 0) >= doar) { g.contribuir(doar, 0); await dorme(2000); }   // 5144 {1: ouro, 2: 0}
     for (let i = 0; i < 2; i++) {                 // bênção (gravado): 5145 {1:1,2:1} e depois coletar o item do altar
       g.isBlessing = true; j.socket.enviar(5145, new (j.Escritor)().int(1, 1).int(2, 1).fim()); await dorme(1200);
@@ -625,18 +865,37 @@
     j.eremiterio.entrar(); await esperaCena(j, 'campanha', 10000); await dorme(6000);
     await irCastelo(j);
   }
-  // Campanha da guilda: atacar o nó em andamento (8554 op FIGHT=2)
+  // Campanha da guilda: ataca o chefe atual da guilda (o vermelho no mapa = currFightingNodeId, informado pelo servidor)
+  // 8554: op 0 pedir dados · op 2 lutar(nodeID) · op 4 retirar todos os prêmios de fase
   async function etapaCampanhaGuilda(c) {
     const j = c.jogo; const mod = await importar(c, 'dados/campanhas_guilda.js');
-    const m = mod.campanhasGuilda(j); m.requestOp(0); await dorme(2500);
-    if (m.configMaxFightNum - (m.currFightNum | 0) <= 0) throw new Error('sem ataques hoje');
-    const nos = (m.nodes || m.nos || m.nodeList || []);
-    const alvo = nos.find(n => n.rewardState === mod.FIGHT_ING) || nos.find(n => n.rewardState === 0);
-    if (!alvo) throw new Error('nenhum nó para atacar');
-    m.requestOp(2, alvo.nodeID); await dorme(3000);
-    if (cena(j) === 'batalha') await esperaCena(j, ['castelo', 'ceu'], 300000);
+    const m = mod.campanhasGuilda(j); try { await m.pronto; } catch (_) {}
+    m.requestOp(0); await dorme(2500);
+    try { if (m.getFightRewards && m.getFightRewards() > 0) { m.requestOp(4); await dorme(1500); } } catch (_) {}   // "Retirar todos os prêmios de fase"
+    if ((m.configMaxFightNum | 0) - (m.currFightNum | 0) <= 0) throw new JaFeito('sem ataques hoje');
+    const lista = m.nos instanceof Map ? [...m.nos.values()] : Array.isArray(m.nos) ? m.nos : [];
+    let id = m.currFightingNodeId;
+    if (!(id > 0)) { const n = lista.find(x => x.rewardState === mod.FIGHT_ING); id = n ? n.nodeID : -1; }
+    if (!(id > 0)) throw new Error('chefe atual da guilda não encontrado');
+    const tpl = m.tempInfo && m.tempInfo(id);
+    status(c, 'Diárias → Campanha da guilda: atacando ' + ((tpl && (tpl.NodeName || tpl.Name)) || ('fase ' + id)));
+    m.requestOp(2, id);
+    if (!await esperaCena(j, 'batalha', 15000)) throw new Error('a luta não começou');
+    await esperaCena(j, ['castelo', 'ceu'], 300000);
+    try { m.requestOp(0); await dorme(1500); if (m.getFightRewards && m.getFightRewards() > 0) m.requestOp(4); } catch (_) {}
   }
   class JaFeito extends Error {}
+  // Lista "Atividades diárias" do jogo (pacote 529 → eventos1.ativDiaria.tarefas "master|son|tipo").
+  // Retorna {curCount,isComplete} ou null se o jogo ainda não mandou a lista.
+  function tarefaDiaria(j, tipo) {
+    const a = j.eventos1 && j.eventos1.ativDiaria; if (!a || !a.tarefas || !a.tarefas.size) return null;
+    const mt = a.masterType || 1; let achou = null;
+    for (const [k, v] of a.tarefas) { const p = k.split('|').map(Number); if (p[2] === tipo) { if (p[0] === mt) return v; achou = achou || v; } }
+    return achou;
+  }
+  const tarefaFeita = (j, tipo) => { const t = tarefaDiaria(j, tipo); return t ? !!t.isComplete : null; };
+  // temGuilda virou propriedade na versão empacotada (antes era função)
+  const temGuilda = j => { const g = j.guilda; if (g) { const t = g.temGuilda; if (typeof t === 'function') { try { return !!t.call(g); } catch (_) {} } else if (t != null) return !!t; } return (j.jogador && j.jogador.consortiaId | 0) > 0; };
   // Labirinto e Abismo: varredura (sweepType 2) até o último andar + acelerar (payType 2 = vinculados)
   async function etapaTorre(c, indice) {
     const j = c.jogo; const mop = await modMopup(j, c.frame);
@@ -702,6 +961,7 @@
   // pisos liberados (1º, 2º…5º — nunca as salas do olho), anda pelo mapa até achar um Julgamento, luta e escolhe a carta.
   async function etapaPlanos(c) {
     const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
+    if (tarefaFeita(j, 42) === true) throw new JaFeito('já completo');
     const B = await criarBotPlanos(j, P, { protetor: false, log: (...a) => { status(c, 'Diárias → Planos: ' + a.join(' ')); console.info('[planos diária]', c.nome, ...a); } });
     let feito = false;
     try {
@@ -718,8 +978,10 @@
             await B.entrar(pl.planesId, layer);
             if (B.W().layerId !== layer) continue;
             B.log('procurando julgamento no piso', layer - base === 1 ? 1 : layer - base - 2);
-            const alvo = await B.explorarAte([P.EV.MONSTRO], 250, null, { semTesouros: true, pararNoJulgamento: true });
-            if (B.julgamentos() > 0) { feito = true; break; }      // já lutou com um abrindo caminho
+            const missaoOk = () => tarefaFeita(j, 42) === true;
+            const alvo = await B.explorarAte([P.EV.MONSTRO], 250, null, { semTesouros: true, pararNoJulgamento: true, parar: missaoOk });
+            if (B.julgamentos() > 0 || missaoOk()) { feito = true; break; }      // já lutou com um abrindo caminho
+            if (!alvo) continue;
             await B.pisarEm(alvo);
             if (await esperaCena(j, 'batalha', 10000)) { await B.depoisDaLuta(); feito = true; }
           } catch (e) { console.info('[planos diária] piso', layer, e.message); }
@@ -738,17 +1000,17 @@
     const j = c.jogo;
     // [rótulo, chave do registro diário (null = sempre checar), disponível?, execução]
     const etapas = [
-      ['Bar da Fantasia', 'bar', () => true, etapaBar],
+      ['Bar da Fantasia', 'bar', () => true, etapaBar, [46]],
       ['Arredores', null, () => { const m = j.arqueologia || {}; return (j.jogador.nivel | 0) >= 15 && ((m.comprados | 0) + 30 - (m.explorados | 0)) > 0; }, loopArredores],
       ['Campanha (energia)', null, () => (j.jogador.fadiga | 0) >= 20 || j.mopup.isMopup, loopCampanha],
-      ['Missões de recompensa', 'recompensa', () => true, etapaRecompensa],
-      ['Missões de ciclo', 'ciclo', () => true, etapaCiclo],
-      ['Labirinto', 'labirinto', () => !!j.torre && (j.torre.info(0).maxIndex | 0) > 0, c2 => etapaTorre(c2, 0)],
+      ['Missões de recompensa', 'recompensa', () => true, etapaRecompensa, [24]],
+      ['Missões de ciclo', 'ciclo', () => true, etapaCiclo, [56]],
+      ['Labirinto', 'labirinto', () => !!j.torre && (j.torre.info(0).maxIndex | 0) > 0, c2 => etapaTorre(c2, 0), [23]],
       ['Abismo', 'abismo', () => !!j.torre && (j.torre.info(1).maxIndex | 0) > 0, c2 => etapaTorre(c2, 1)],
-      ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => j.guilda.temGuilda && j.guilda.temGuilda(), etapaGuilda],
-      ['Campanha da guilda', 'campGuilda', () => j.guilda.temGuilda && j.guilda.temGuilda(), etapaCampanhaGuilda],
-      ['Caminho da Glória', 'gloria', () => !!j._caminhoGloria, etapaGloria],
-      ['Planos: 1 julgamento (missão diária)', 'planos', () => !!j.planos, etapaPlanos],
+      ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => temGuilda(j), etapaGuilda, [12, 59]],
+      ['Campanha da guilda', 'campGuilda', () => temGuilda(j), etapaCampanhaGuilda],
+      ['Caminho da Glória', 'gloria', () => !!j._caminhoGloria, etapaGloria, [19]],
+      ['Planos: 1 julgamento (missão diária)', 'planos', () => !!j.planos, etapaPlanos, [42]],
       ['Fazenda (colher)', 'fazenda', () => !!j.fazenda, etapaFazenda],
       ['Chefão Global', null, () => j.chefeMundial.aberto(), loopChefaoUmaVez],
     ];
@@ -756,9 +1018,13 @@
     estado.resumo = estado.resumo || {};
     const resumo = estado.resumo[c.id] = etapas.map(([nome]) => ({ nome: typeof nome === 'function' ? nome() : nome, est: 'espera', msg: '' }));
     for (let i = 0; i < etapas.length; i++) {
-      const [, chave, disponivel, fn] = etapas[i]; const it = resumo[i];
+      const [, chave, disponivel, fn, tipos] = etapas[i]; const it = resumo[i];
       if (!ativo()) { it.est = 'parado'; continue; }
-      if (chave && feitoHoje(c, chave)) { it.est = 'hoje'; it.msg = 'já feito hoje'; desenhar(); continue; }
+      // a lista de atividades do jogo manda: completa → pula; incompleta → faz, mesmo que o painel tenha marcado antes
+      const lista = tipos && tipos.length ? tipos.map(t => tarefaFeita(j, t)) : [];
+      const listaOk = lista.length && lista.every(x => x !== null);
+      if (listaOk && lista.every(Boolean)) { it.est = 'hoje'; it.msg = 'já completo na lista de atividades'; if (chave) marcarHoje(c, chave); desenhar(); continue; }
+      if (!listaOk && chave && feitoHoje(c, chave)) { it.est = 'hoje'; it.msg = 'já feito hoje'; desenhar(); continue; }
       let ok = false; try { ok = !!fn && disponivel(); } catch (_) {}
       if (!ok) { it.est = 'na'; it.msg = 'não disponível agora'; desenhar(); continue; }
       it.est = 'rodando'; status(c, 'Diárias → ' + it.nome);
@@ -846,7 +1112,23 @@
     const grade = () => W().gridArr || [];
     const celula = (x, y) => grade().find(c => c.x === x && c.y === y);
     const tamanho = () => { const cam = P.tplCamada(j, W().layerTempId); return (cam && cam.Size || '10_10').split('_').map(Number); };
-    const ITENS_MEDIO = [2131085, 2131086, 2131087, 2131088, 2131089, 2131090];
+    // Tipos (pela quantidade de pisos do plano). Índices de piso = layerId - planesId*100, na ordem da tabela PlanesLayer:
+    //  5 pisos (atual/secundário): 1 = 1º piso, 3 = olho do 1º piso
+    // 11 pisos (baixo/médio): 1, 2 chave, 3 olho, 4-7 = pisos 2-5 (5→6 é de ouro), 9 = olho do 5º piso
+    // 17 pisos (grande): igual até 7 (olho 9), depois 10/11 → 12 (11→12 de ouro) → 13 → 15, 16 = olho do 15
+    const TIPOS_PLANO = {
+      atual:  { nome: 'atual',  itens: [2131073, 2131074, 2131075, 2131076, 2131077, 2131078] },
+      baixo:  { nome: 'baixo',  itens: [2131079, 2131080, 2131081, 2131082, 2131083, 2131084] },
+      medio:  { nome: 'médio',  itens: [2131085, 2131086, 2131087, 2131088, 2131089, 2131090] },
+      grande: { nome: 'grande', itens: [2131091, 2131092, 2131093, 2131094, 2131095, 2131096] },
+    };
+    const ITENS_MEDIO = TIPOS_PLANO.medio.itens;
+    function layout(nPisos) {
+      if (nPisos <= 5) return { olhos: [{ de: 1, sala: 3 }], cadeia: [1], ouro: [] };
+      if (nPisos <= 11) return { olhos: [{ de: 1, sala: 3 }, { de: 7, sala: 9 }], cadeia: [1, 4, 5, 6, 7], ouro: [5] };
+      return { olhos: [{ de: 1, sala: 3 }, { de: 7, sala: 9 }, { de: 15, sala: 16 }], cadeia: [1, 4, 5, 6, 7, 10, 11, 12, 13, 15], ouro: [5, 11] };
+    }
+    const nPisosDe = pl => (pl && pl.planesLayerList && pl.planesLayerList.length) || 11;
     const TRANSMISSORES = { normal: [61, 62], ouro: [71, 72], secundario: [91, 92], olho: [8] };
     const MINA_ELITE = /elite/i;
 
@@ -925,6 +1207,7 @@
       const e0 = pm.energyLeft;
       for (let iter = 0; iter < 200; iter++) {
         if (cena() !== 'planos') throw new Error('saiu do plano');
+        if (opcoes.parar && opcoes.parar()) return null;
         const alvo = grade().find(c => tipos.includes(tipoEv(c)));
         let { dist, pai } = bfs();
         // tesouros visíveis: coleta todos (pode abrir batalha — prêmio especial — normal)
@@ -935,6 +1218,7 @@
           coletados.add(tesouro.c.x + ',' + tesouro.c.y + ',' + W().layerId);
           log(tipoEv(tesouro.c) === 14 ? 'conquistando' : 'coletando', nomeEv(tesouro.c), 'em', tesouro.c.x, tesouro.c.y);
           await pisarEm(tesouro.c); if (cena() === 'batalha') await depoisDaLuta();
+          if (opcoes.parar && opcoes.parar()) return null;
           continue;
         }
         if (alvo) {
@@ -959,8 +1243,10 @@
             .filter(o => o.viz !== undefined).sort((a, b) => dist.get(a.viz) - dist.get(b.viz));
           if (!js.length) throw new Error('nada mais para explorar');
           log('caminho fechado: lutando com', nomeEv(js[0].c), 'em', js[0].c.x, js[0].c.y);
-          await pisarEm(js[0].c); if (await esperarCena('batalha', 8000)) { if (tipoEv(js[0].c) === 2) julgamentosLutados++; await depoisDaLuta(); }
+          const eraJulgamento = tipoEv(js[0].c) === 2;   // lido antes: depois da luta o quadrado some
+          await pisarEm(js[0].c); if (await esperarCena('batalha', 8000)) { if (eraJulgamento) julgamentosLutados++; await depoisDaLuta(); }
           if (opcoes.pararNoJulgamento && julgamentosLutados) return js[0].c;
+          if (opcoes.parar && opcoes.parar()) return js[0].c;
           continue;
         }
         if (e0 - pm.energyLeft > limiteEnergia) throw new Error('limite de energia do piso atingido');
@@ -980,11 +1266,12 @@
 
     async function sair() { if (cena() === 'planos') { try { j._fecharJanela('planos:evento'); } catch (_) {} j.cena.sairDoPlano(); await esperarCena('castelo', 15000); } }
 
-    async function abrirPlanoMedio() {
+    async function abrirPlano(tipo = 'medio') {
+      const T = TIPOS_PLANO[tipo] || TIPOS_PLANO.medio;
       const antes = new Set((await lista()).map(p => p.planesId));
       if (antes.size >= (pm.maxPlanesCount || 2)) throw new Error('limite de planos abertos');
-      const it = j.mochila.geral().find(i => ITENS_MEDIO.includes(i.templateId));
-      if (!it) throw new Error('sem Coordenações de plano médio na bolsa');
+      const it = j.mochila.geral().find(i => T.itens.includes(i.templateId));
+      if (!it) throw new Error('sem Coordenações do Plano ' + T.nome + ' na bolsa');
       log('abrindo', (j.mochila.template(it.templateId) || {}).TemplateName);
       j.socket.enviar(5006, new (j.Escritor)().int(1, it.pos | 0).int(2, 1).int(3, 1).string(4, '').int(5, 0).fim());
       await dorme(1500);
@@ -992,9 +1279,10 @@
       if (!novo) throw new Error('plano não abriu');
       return novo;
     }
+    const abrirPlanoMedio = () => abrirPlano('medio');
 
     // Fase 1: piso 1 → olho → mina. Devolve 'elite' | 'comum'.
-    async function piso1(plano) {
+    async function piso1(plano, ocuparSempre = false) {
       const base = plano.planesId * 100;
       await entrar(plano.planesId, base + 1);
       log('explorando o 1º piso do plano', plano.planesId);
@@ -1006,7 +1294,7 @@
       const mina = grade().find(c => tipoEv(c) === P.EV.MINA) || await explorarAte([P.EV.MINA], 60);
       const elite = MINA_ELITE.test(nomeEv(mina));
       log('mina', nomeEv(mina));
-      if (elite) { await pisarEm(mina); await dorme(1500); }
+      if (elite || ocuparSempre) { await pisarEm(mina); await dorme(1500); }
       return elite ? 'elite' : 'comum';
     }
 
@@ -1017,12 +1305,13 @@
       if ((await lista()).some(p => p.planesId === planesId)) throw new Error('não excluiu — a conta pede senha secundária? digite no jogo e rode de novo');
     }
     // Ciclo: abre plano médio → 1º piso → olho; sem elite, exclui e tenta outro.
-    async function buscarElite(maxPlanos = 5) {
+    async function buscarElite(maxPlanos = 5, tipo = 'medio', exigirElite = true) {
       for (let n = 1; n <= maxPlanos; n++) {
         if (window.__botParar) throw new Error('parado');
-        const plano = await abrirPlanoMedio();
-        const r = await piso1(plano);
+        const plano = await abrirPlano(tipo);
+        const r = await piso1(plano, !exigirElite);
         if (r === 'elite') { log('✔ mina ELITE ocupada no plano', plano.planesId); return plano; }
+        if (!exigirElite) { log('✔ mina comum ocupada no plano', plano.planesId, '(elite não exigida)'); return plano; }
         await excluir(plano.planesId);
       }
       throw new Error('não achou elite em ' + maxPlanos + ' planos');
@@ -1054,14 +1343,14 @@
       if (W().layerId === antes) throw new Error(nome + ': não mudou de piso');
       log('agora na camada', W().layerId);
     }
-    async function pegarChave() {
-      for (let tent = 0; tent < 3 && !(W().goldKeyCount > 0); tent++) {
+    async function pegarChave(precisa = 1) {
+      for (let tent = 0; tent < 3 * precisa && !((W().goldKeyCount | 0) >= precisa); tent++) {
         const bicho = await explorarAte([1], 400);
         log('bicho da chave:', nomeEv(bicho), 'em', bicho.x, bicho.y);
         await pisarEm(bicho); await esperarCena('planos', 300000); await dorme(1000);
         log('chaves de ouro:', W().goldKeyCount);
       }
-      if (!(W().goldKeyCount > 0)) throw new Error('não conseguiu a chave de ouro');
+      if (!((W().goldKeyCount | 0) >= precisa)) throw new Error('não conseguiu ' + (precisa > 1 ? 'as ' + precisa + ' chaves' : 'a chave') + ' de ouro');
     }
     async function ocuparMinaDoOlho(baseOlho) {
       const o = await explorarAte([8]); log('olho em', o.x, o.y); await pisarEm(o);
@@ -1073,55 +1362,70 @@
       await pisarEm(mina); await dorme(1500);
       return nomeEv(mina);
     }
-    // Depois da elite do 1º piso: chave → pisos 2, 3, (ouro) 4, 5 → olho do 5º piso.
+    // Depois do 1º piso: chave(s) de ouro no transmissor secundário → sobe pela cadeia de pisos → ocupa a mina de cada olho.
+    // Médio/baixo: 1 chave, olho do 5º piso. Grande: 2 chaves, olhos do 5º e do último piso. Atual: nada (só tem o olho do 1º).
     async function completar(planesId) {
       const b = planesId * 100;
-      await entrar(planesId);
-      // retoma do piso mais alto já alcançado (pula pelo mapa do plano)
       const pl = (await lista()).find(p => p.planesId === planesId) || {};
-      const at = n => (pl.planesLayerList || []).some(l => l.layerId === b + n && l.isActived);
-      const etapas = [
-        [4, 'transmissor normal 1→2', [61], b + 1],
-        [5, 'transmissor normal 2→3', [61], b + 4],
-        [6, 'transmissor de ouro 3→4', [71], b + 5],
-        [7, 'transmissor normal 4→5', [61], b + 6],
-      ];
-      let inicio = 0;
-      for (let i = etapas.length - 1; i >= 0; i--) if (at(etapas[i][0])) { inicio = i + 1; break; }
-      if (inicio < 3 && !(W().goldKeyCount > 0)) {          // ainda vai precisar da chave para o 3→4
+      const L = layout(nPisosDe(pl));
+      if (L.olhos.length < 2) return null;
+      await entrar(planesId);
+      const ativo = n => (pl.planesLayerList || []).some(l => l.layerId === b + n && l.isActived);
+      const pos = n => L.cadeia.indexOf(n);
+      // ponto de partida: o piso mais alto da cadeia já liberado
+      let atual = 1; for (const n of L.cadeia) if (ativo(n)) atual = n;
+      const chavesFaltando = L.ouro.filter(n => pos(n) >= pos(atual)).length;
+      if (chavesFaltando > (W().goldKeyCount | 0)) {
         await irCamada(b + 1);
         await usarTransmissor([91], 'transmissor secundário');
-        await pegarChave();
+        await pegarChave(chavesFaltando);
       }
-      for (let i = inicio; i < etapas.length; i++) {
-        const [, nome, tipos, origem] = etapas[i];
-        if (W().layerId !== origem) await irCamada(origem);
-        await usarTransmissor(tipos, nome);
+      let ultima = null;
+      for (const o of L.olhos.slice(1)) {
+        if (window.__botParar) throw new Error('parado');
+        if (ativo(o.sala)) { log('olho do piso', o.de, 'já ocupado'); continue; }
+        await subirAte(b, L, o.de);
+        ultima = await ocuparMinaDoOlho(b + o.sala);
+        log('✔ mina do olho:', ultima);
       }
-      if (W().layerId !== b + 7) await irCamada(b + 7);
-      const m = await ocuparMinaDoOlho(b + 9);
-      log('✔ plano completo:', m, 'no 5º piso');
-      return m;
+      log('✔ plano completo');
+      return ultima;
+    }
+    // sobe pelos transmissores (normal ou de ouro) até o piso alvo da cadeia
+    async function subirAte(b, L, alvo) {
+      for (let passo = 0; passo < 14; passo++) {
+        let n = (W().layerId | 0) - b;
+        if (L.cadeia.indexOf(n) < 0) {                 // fora da cadeia: volta para o piso mais alto conhecido
+          const pl = (await lista()).find(p => p.planesId === b / 100) || {};
+          const at = L.cadeia.filter(x => (pl.planesLayerList || []).some(l => l.layerId === b + x && l.isActived));
+          n = at.length ? at[at.length - 1] : 1; await irCamada(b + n);
+        }
+        if (n === alvo) return;
+        if (L.cadeia.indexOf(n) > L.cadeia.indexOf(alvo)) { await irCamada(b + alvo); return; }
+        const ouro = L.ouro.includes(n);
+        await usarTransmissor(ouro ? [71] : [61], (ouro ? 'transmissor de ouro ' : 'transmissor normal ') + 'no piso ' + n);
+      }
+      throw new Error('não chegou ao piso ' + alvo);
     }
 
-
-    return { completar, irCamada, usarTransmissor, pegarChave, lista, abrirPlanoMedio, piso1, excluir, buscarElite, entrar, sair, explorarAte, bfs, W, grade, tipoEv, nomeEv, pisarEm, depoisDaLuta, log, julgamentos: () => julgamentosLutados };
+    return { completar, subirAte, layout, nPisosDe, TIPOS_PLANO, abrirPlano, irCamada, usarTransmissor, pegarChave, lista, abrirPlanoMedio, piso1, excluir, buscarElite, entrar, sair, explorarAte, bfs, W, grade, tipoEv, nomeEv, pisarEm, depoisDaLuta, log, julgamentos: () => julgamentosLutados };
   };
 
-  // ---------- Bot de Planos (planos médios) ----------
+  // ---------- Bot de Planos (atual, baixo, médio ou grande — escolhido no painel) ----------
   // Regra: 1º piso precisa de Mina Elite (senão exclui e abre outro); depois chave dourada → pisos 2..5 → olho do 5º piso.
   async function loopBotPlanos(c, ativo) {
     const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
-    const B = await criarBotPlanos(j, P, { protetor: !!cfg.protetor, log: (...a) => { status(c, 'Planos: ' + a.join(' ')); console.info('[botPlanos]', c.nome, ...a); } });
+    const B = await criarBotPlanos(j, P, { protetor: !!cc(c, 'protetor'), log: (...a) => { status(c, 'Planos: ' + a.join(' ')); console.info('[botPlanos]', c.nome, ...a); } });
     const ENERGIA_MIN = 1;     // só para quando a essência zerar
     while (ativo()) {
       if ((j.planos.energyLeft | 0) < ENERGIA_MIN) { status(c, `Planos: essência baixa (${j.planos.energyLeft}) — parado`); break; }
       const lista = await B.lista();
       const ativa = (pl, n) => (pl.planesLayerList || []).some(l => l.layerId === pl.planesId * 100 + n && l.isActived);
-      const pendente = lista.find(pl => ativa(pl, 3) && !ativa(pl, 9));
+      const pendente = lista.find(pl => { const L = B.layout(B.nPisosDe(pl)); return ativa(pl, 3) && L.olhos.some(o => !ativa(pl, o.sala)); });
+      const tipo = cc(c, 'planosTipo') || 'medio';
       try {
         if (pendente) { status(c, 'Planos: completando o plano ' + pendente.planesId); await B.completar(pendente.planesId); placar(c).v++; }
-        else if (lista.length < (j.planos.maxPlanesCount || 2)) { const pl = await B.buscarElite(6); await B.completar(pl.planesId); placar(c).v++; }
+        else if (lista.length < (j.planos.maxPlanesCount || 2)) { const pl = await B.buscarElite(6, tipo, cc(c, 'planosElite') !== false); await B.completar(pl.planesId); placar(c).v++; }
         else { status(c, 'Planos: todas as vagas de plano já estão completas'); break; }
       } catch (e) { status(c, 'Planos: ' + e.message); break; }
       await B.sair();
@@ -1190,10 +1494,10 @@
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
     pvp: { titulo: 'Arena / Coliseu automático', desc: 'Cria a sala, entra na fila, luta e repete. O servidor decide Coliseu (09–11 · 21–23) ou Arena (11–13 · 19–21). Para sozinho sem entradas.', modo: 'pvp' },
-    chefao: { titulo: 'Chefão Global', desc: 'Entra no chefão assim que abrir e luta em automático.', modo: 'chefao' },
+    chefao: { titulo: 'Chefão Global', desc: 'Pode iniciar antes do horário: espera abrir, entra na hora, luta no Auto (o jogo reentra sozinho a cada morte) e volta ao castelo quando o chefão fecha.', modo: 'chefao' },
     arredores: { titulo: 'Exploração dos Arredores', desc: 'Usa a busca automática do jogo, destrava o personagem quando prende e volta ao castelo no fim.', modo: 'arredores' },
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
-    planos: { titulo: 'Bot de Planos (médios)', desc: 'Garante Mina Elite no 1º piso (senão exclui e abre outro), pega a chave dourada, sobe até o 5º piso e ocupa a mina do olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
+    planos: { titulo: 'Bot de Planos', desc: 'Abre o plano do tipo escolhido abaixo, garante a mina do 1º piso (Elite, se marcado — senão exclui e abre outro), pega as chaves de ouro no transmissor secundário, sobe pelos pisos e ocupa a mina de cada olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
   };
 
   const css = `
@@ -1435,9 +1739,9 @@
   }
   // contas abertas agora (para escolher onde cada automação roda)
   function contasAbertas() {
-    const l = [];
-    for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && j.jogador && j.jogador.id) l.push({ id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id) }); }
-    return l;
+    const l = new Map(vistas);
+    for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && j.jogador && j.jogador.id) l.set(j.jogador.id, j.jogador.apelido || ('#' + j.jogador.id)); }
+    return [...l].map(([id, nome]) => ({ id, nome }));
   }
   const excluidas = modo => new Set(((cfg.excluidas || {})[modo]) || []);
   function blocoEscolhaContas(modo) {
@@ -1451,7 +1755,22 @@
       ${rodando ? `<button class="btn stop" data-parar>${svg('stop', 15)} Parar</button>` : `<button class="btn pri" data-iniciar="${a.modo}">${svg('play', 15)} Iniciar nas contas marcadas</button>`}
       </div></div>${estado.ultimoModo === a.modo ? (a.modo === 'diarias' && estado.resumo && Object.keys(estado.resumo).length ? blocoResumoDiarias() : blocoContas()) : ''}${estado.msg ? `<p style="color:#e0a060">${esc(estado.msg)}</p>` : ''}`;
   }
-  const sw = (k, txt, sub) => `<div class="campo"><div>${txt}${sub ? `<br><small style="color:var(--mut)">${sub}</small>` : ''}</div><label class="sw"><input type="checkbox" data-c="${k}" ${cfg[k] ? 'checked' : ''}><span></span></label></div>`;
+  // valor mostrado no painel: o da conta em edição (se tiver próprio) ou o padrão
+  const vc = k => editConta != null && POR_CONTA.has(k) ? cc(editConta, k) : cfg[k];
+  const proprio = k => editConta != null && cfg.porConta[editConta] && Object.prototype.hasOwnProperty.call(cfg.porConta[editConta], k);
+  const marca = k => proprio(k) ? ' <small style="color:#f6c75e">● desta conta</small>' : '';
+  const sw = (k, txt, sub) => { const so = editConta != null && !POR_CONTA.has(k);
+    return `<div class="campo"${so ? ' style="opacity:.55"' : ''}><div>${txt}${marca(k)}${sub || so ? `<br><small style="color:var(--mut)">${sub || ''}${so ? (sub ? ' · ' : '') + 'vale para todas as contas' : ''}</small>` : ''}</div><label class="sw"><input type="checkbox" data-c="${k}" ${vc(k) ? 'checked' : ''} ${so ? 'disabled' : ''}><span></span></label></div>`; };
+  // seletor "configurar para": padrão (todas) ou uma conta específica
+  function barraConta() {
+    const l = contasAbertas();
+    const nome = id => (l.find(x => x.id === id) || {}).nome || ('#' + id);
+    const temProprio = id => cfg.porConta[id] && Object.keys(cfg.porConta[id]).length;
+    const ids = [...new Set([...l.map(x => x.id), ...Object.keys(cfg.porConta).map(Number).filter(temProprio)])];
+    const opts = `<option value="" ${editConta == null ? 'selected' : ''}>Padrão (todas as contas)</option>` + ids.map(id => `<option value="${id}" ${editConta === id ? 'selected' : ''}>${esc(nome(id))}${temProprio(id) ? ' ●' : ''}</option>`).join('');
+    const n = editConta != null && temProprio(editConta) ? Object.keys(cfg.porConta[editConta]).length : 0;
+    return `<div class="card" style="border-color:rgba(246,199,94,.35)"><div class="campo"><div>Configurar para<br><small style="color:var(--mut)">${editConta == null ? 'vale para todas as contas que não tiverem configuração própria' : 'só esta conta — o que não mudar aqui segue o padrão'}</small></div><select data-editconta>${opts}</select></div>${n ? `<div class="linha"><button class="btn sec" data-resetconta="${editConta}">Voltar esta conta ao padrão (${n} ajuste${n > 1 ? 's' : ''})</button></div>` : ''}</div>`;
+  }
   function renderMinas() {
     const partes = [];
     for (const { nome, lista } of minasEstado.contas.values()) {
@@ -1459,7 +1778,7 @@
       partes.push(`<div class="rot">${esc(nome)}</div><div class="chips"><span class="chip el">◆ ${e} elite</span><span class="chip">◇ ${cm} comum</span><span class="chip">${col} para coletar</span></div>` +
         lista.sort((a, b) => b.elite - a.elite || a.prox - b.prox).map(m => {
           const ciclo = 3600e3; const pct = Math.max(0, Math.min(100, 100 - (m.prox - Date.now()) / ciclo * 100));
-          return `<div class="mina"><i class="${m.elite ? 'el' : ''}">${m.elite ? '◆' : '◇'}</i><div><b>${m.elite ? 'Mina Elite' : 'Mina Comum'}</b> <small>${m.andar === 3 ? '1º piso' : m.andar === 9 ? '5º piso' : 'andar ' + m.andar}</small><br><small>${esc(m.nomePlano)} · ${m.posPlano}º no transmissor</small>
+          return `<div class="mina"><i class="${m.elite ? 'el' : ''}">${m.elite ? '◆' : '◇'}</i><div><b>${m.elite ? 'Mina Elite' : 'Mina Comum'}</b> <small>${m.andar === 3 ? '1º piso' : m.andar === 9 ? '5º piso' : m.andar === 16 ? 'último piso (grande)' : 'andar ' + m.andar}</small><br><small>${esc(m.nomePlano)} · ${m.posPlano}º no transmissor</small>
             <div class="barra"><div style="width:${pct}%"></div></div><small>próximo em ${mmss(m.prox - Date.now())} · acaba em ${mmss(m.fim - Date.now())}</small></div><span class="badge">${m.coletar}×</span></div>`;
         }).join(''));
     }
@@ -1467,12 +1786,12 @@
       (partes.join('') || '<div class="vazio">Carregando minas…</div>');
   }
   function renderConfig() {
-    const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+cfg.campanha === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${cfg.campanha}</option>`;
-    return `<div class="card"><h3>Jogo</h3>
-      <div class="campo"><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×</small></div><select data-c="fps">${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(cfg.aberturaTeclas)}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
-      <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura</div><select data-c="campanha">${opcoesCamp}</select></div></div>
-      <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(cfg.contribuicaoOuro || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
+    const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+vc('campanha') === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${vc('campanha')}</option>`;
+    return barraConta() + `<div class="card"><h3>Jogo</h3>
+      <div class="campo"${editConta != null ? ' style="opacity:.55"' : ''}><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×${editConta != null ? ' · vale para todas as contas' : ''}</small></div><select data-c="fps" ${editConta != null ? 'disabled' : ''}>${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
+      <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
+      <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'derrotar o Protetor de cada piso para ocupar a camada')}</div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
       ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus ${esc(APP.versao || '')}</p>` : ''}`;
@@ -1576,6 +1895,22 @@
     return `<div class="rot">Taxa de vitória</div>${resumo || '<div class="vazio">Nenhuma luta registrada ainda — o histórico começa na próxima Arena/Coliseu.</div>'}
       ${ult ? `<div class="rot">Últimas lutas</div>${ult}<div class="linha" style="margin-top:8px"><button class="btn sec" data-limparhist>Apagar histórico</button></div>` : ''}`;
   }
+  function blocoChefe() {
+    const campo = (k, rot, sub, ph) => `<div class="campo"><div>${rot}${marca(k)}<br><small style="color:var(--mut)">${sub}</small></div><input data-c="${k}" value="${esc(vc(k) || '')}" placeholder="${ph}" style="width:120px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>`;
+    return barraConta() + `<div class="card"><h3>Como lutar no chefão</h3>
+      <div class="campo"><div>Modo de luta${marca('chefeModo')}</div><select data-c="chefeModo"><option value="auto" ${vc('chefeModo') !== 'rotacao' ? 'selected' : ''}>Auto do jogo</option><option value="rotacao" ${vc('chefeModo') === 'rotacao' ? 'selected' : ''}>Sequência de skills (sem Auto)</option></select></div>
+      ${campo('chefeTeclas', 'Sequência no modo personagem', 'teclas do atalho na ordem: 1-5, Q, E, R, F, Z, X', 'z, 4, 1, 2, 3')}
+      ${campo('chefeTeclasPet', 'Sequência no modo pet', 'quando você vira o pet, usa esta (troca sozinho)', '1, 2, 3')}
+      <p style="margin:6px 0 0"><small>A cada vez sua, usa a próxima tecla pronta da sequência e volta ao início no fim. Tecla em recarga é pulada.</small></p>
+      ${sw('chefeRenascer', 'Ressuscitar na hora (diamantes vinculados)', 'igual a "Batalhar" + "não alertar mais" + OK: paga a ressurreição e volta direto para o chefão')}</div>`;
+  }
+  function blocoPlanos() {
+    const op = (v, t) => `<option value="${v}" ${(vc('planosTipo') || 'medio') === v ? 'selected' : ''}>${t}</option>`;
+    return barraConta() + `<div class="card"><h3>Tipo de plano</h3>
+      <div class="campo"><div>Qual plano abrir${marca('planosTipo')}</div><select data-c="planosTipo">${op('atual', 'Atual (secundário)')}${op('baixo', 'Baixo')}${op('medio', 'Médio')}${op('grande', 'Grande')}</select></div>
+      <p style="margin:4px 0 8px"><small>Atual: 1 olho, no 1º piso — sem transmissor nem chave.<br>Baixo e médio: 2 olhos (1º e 5º piso), 1 chave de ouro.<br>Grande: 3 olhos, 2 chaves de ouro pegas no transmissor secundário.</small></p>
+      ${sw('planosElite', 'Exigir Mina Elite no 1º piso', 'se a mina do olho do 1º piso for comum, exclui o plano e abre outro')}</div>`;
+  }
   function desenharSecao() { if (!el.classList.contains('fechado')) renderizar(); }
   setInterval(() => { if (secao === 'contas' && !el.classList.contains('fechado')) renderizar(); }, 2000);
 
@@ -1585,7 +1920,7 @@
     $('.sub').textContent = estado.modo ? 'Rodando: ' + (AUTOMACOES[estado.modo] || {}).titulo : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && estado.modo === AUTOMACOES[b.dataset.s].modo)); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
@@ -1596,7 +1931,7 @@
   setInterval(() => { if (secao === 'minas') atualizarMinas(); }, 120000);
 
   corpo.addEventListener('click', async e => {
-    const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha]'); if (!b) return;
+    const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha],[data-resetconta]'); if (!b) return;
     const recarregar = () => { for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.location.reload(); } catch (_) {} } };
     if (b.dataset.fcastelo) {
       const v = b.dataset.fcastelo;
@@ -1623,6 +1958,7 @@
     else if ('recarregar' in b.dataset) { for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.location.reload(); } catch (_) {} } }
     else if (b.dataset.remover) { await APP.removerTema(b.dataset.remover); renderizar(); toast('Troca removida. Recarregue as abas.'); }
     else if (b.dataset.trocar) trocarImagem(b.dataset.trocar);
+    else if (b.dataset.resetconta) { delete cfg.porConta[+b.dataset.resetconta]; salvarCfg(); toast('Conta voltou ao padrão.'); renderizar(); }
   });
   corpo.addEventListener('change', e => {
     if (e.target.dataset && e.target.dataset.conta) {
@@ -1631,9 +1967,15 @@
       if (e.target.checked) ex.delete(id); else ex.add(id);
       cfg.excluidas[modo] = [...ex]; salvarCfg(); renderizar(); return;
     }
+    if (e.target.dataset && 'editconta' in e.target.dataset) { editConta = e.target.value === '' ? null : +e.target.value; renderizar(); return; }
     const k = e.target.dataset.c; if (!k) return;
-    const v = e.target.value; cfg[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? v : (v !== '' && !isNaN(+v) ? +v : v);
-    salvarCfg(); aplicarVelocidade(); toast('Configuração salva.');
+    const v = e.target.value; const val = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? v : (v !== '' && !isNaN(+v) ? +v : v);
+    if (editConta != null && POR_CONTA.has(k)) {
+      const p = cfg.porConta[editConta] = cfg.porConta[editConta] || {}; p[k] = val;
+      salvarCfg(); toast('Salvo só para esta conta.'); renderizar(); return;
+    }
+    cfg[k] = val;
+    salvarCfg(); aplicarVelocidade(); toast(POR_CONTA.has(k) ? 'Padrão salvo (contas com ajuste próprio não mudam).' : 'Configuração salva.');
   });
 
   // lista de campanhas para a configuração

@@ -22,16 +22,21 @@
 | **Diárias** | Bar da Fantasia, Arredores, Campanha, missões de recompensa e de ciclo, Labirinto, Abismo, guilda (bênção, eremitério e contribuição opcional), campanha da guilda, Caminho da Glória, 1 julgamento nos planos, fazenda e Chefão Global. Faz só o que estiver disponível e mostra um resumo por conta. |
 | **Arena e Coliseu** | Cria a sala, entra na fila, luta e repete. Abertura configurável (ex.: runa **Z** e depois habilidade **4**) antes de ligar o Auto. |
 | **Histórico de PvP** | Adversários (nome, nível, classe), resultado e taxa de vitória do dia e dos últimos 7 dias por conta. |
-| **Bot de Planos** | Planos médios: garante Mina Elite no 1º piso, pega a chave dourada, sobe até o 5º piso e ocupa a mina do olho. |
+| **Bot de Planos** | Escolha o tipo: **atual, baixo, médio ou grande**. Garante a mina do 1º piso (Elite opcional), pega as chaves de ouro no transmissor secundário (2 no grande), sobe pelos pisos e ocupa a mina de cada olho. |
 | **Minas** | Contador de todas as minas sem abrir o jogo e botão **Coletar tudo** (ou coleta automática). |
-| **Chefão Global, Arredores, Campanha** | Automações separadas, cada uma no seu botão. |
+| **Chefão Global** | Espera abrir e entra na hora. Luta no Auto ou com **sequência de skills** própria (uma para o personagem, outra para o pet) e pode ressuscitar na hora com diamantes vinculados. |
+| **Arredores, Campanha** | Automações separadas, cada uma no seu botão. |
+| **Números de dano** | Crítico clássico da época do Flash (vermelho forte ou dourado), com o "Crítico" desenhado e a mancha de sangue. |
+| **Configurações por conta** | Cada conta pode ter as suas: tipo de plano, mina elite, campanha, abertura da arena, chefão, contribuição da guilda… O que não for ajustado segue o padrão. |
 | **Tela dividida (F3)** | Todas as contas ao mesmo tempo, todas rodando e clicáveis. |
 | **Painel das contas** | Ouro, diamantes, vinculados, cristais, poder, energia, essência e PvP de cada conta. |
 | **Reconexão automática** | Se a conexão cair, recarrega a aba e retoma a automação. |
 | **Visual** | Temas do castelo (Cerejeira, Inverno, Outono, Noite, Místico ou imagem sua) com efeitos animados, 17 cenários de batalha e troca de qualquer imagem do jogo. |
 | **Velocidade** | FPS até 240 e Auto ligado em todas as lutas. |
 
-Em cada automação você escolhe **em quais contas** ela roda.
+Em cada automação você escolhe **em quais contas** ela roda. As Diárias conferem a lista de **Atividades diárias** do próprio jogo e pulam o que já está completo.
+
+Funciona com a versão **empacotada** do jogo (atualização de 17/12/2026): o painel encontra cada função do jogo pelo nome original, então continua funcionando quando o jogo é reempacotado.
 
 ## Como usar
 
@@ -44,9 +49,10 @@ Em cada automação você escolhe **em quais contas** ela roda.
 ## O que as automações gastam
 
 - **Campanha:** a aceleração é grátis com o contrato dos elfos; sem ele, usa diamantes vinculados.
-- **Missões de ciclo:** "concluir agora" custa 10 diamantes vinculados cada (5 por dia).
+- **Missões de ciclo:** "concluir agora" custa 10 diamantes cada, usando os vinculados primeiro (5 por dia).
+- **Chefão Global:** ressuscitar na hora usa diamantes vinculados, só se você ligar a opção (padrão: desligada).
 - **Guilda:** só contribui com ouro se você definir um valor em *Configurações → Guilda* (padrão: 0).
-- **Bot de Planos:** usa a essência do dia e as bolsas de plano médio da mochila.
+- **Bot de Planos:** usa a essência do dia e as coordenações do tipo de plano escolhido que estiverem na mochila.
 
 ## Segurança e privacidade
 

@@ -2,7 +2,7 @@ LEGEND REMAKE PLUS — launcher com automações
 ============================================
 
 COMO USAR
-1. Abra "LegendRemakePlus-1.10.0-portable.exe" (não precisa instalar).
+1. Abra "LegendRemakePlus-1.14.2-portable.exe" (não precisa instalar).
    O Windows pode avisar "Windows protegeu o computador" porque o app não é assinado:
    clique em "Mais informações" > "Executar assim mesmo".
 2. O app abre o site oficial do Legend Remake com as abas de contas de sempre.
@@ -14,7 +14,7 @@ SEÇÕES
 - Contas ............. ouro, diamantes, vinculados, cristais, poder, energia, essência e taxa de PvP de cada conta
 - Diárias ............ faz tudo o que estiver disponível no dia, em todas as contas
 - Arena e Coliseu .... cria sala, entra na fila, luta e repete
-- Chefão Global ...... entra quando abre e luta
+- Chefão Global ...... pode iniciar antes: espera abrir, entra na hora, luta no Auto ou com sequência de skills (personagem e pet), pode ressuscitar na hora com vinculados
 - Arredores .......... exploração automática com destravamento
 - Campanha ........... varredura com toda a energia + aceleração
 - Bot de Planos ...... planos médios: elite no 1º piso, chave dourada, pisos 2-5, olho do 5º piso
