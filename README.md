@@ -26,9 +26,11 @@
 | **Minas** | Contador de todas as minas sem abrir o jogo e botão **Coletar tudo** (ou coleta automática). |
 | **Chefão Global** | Espera abrir e entra na hora. Luta no Auto ou com **sequência de skills** própria (uma para o personagem, outra para o pet) e pode ressuscitar na hora com diamantes vinculados. |
 | **Arredores, Campanha** | Automações separadas, cada uma no seu botão. |
+| **Equipe de Natal** | Para quem joga com **4 contas no launcher**, na mesma equipe do evento "Caça aos Presentes". A líder inicia no horário; em cada rodada cada conta descobre a própria cor pelo que as outras 3 veem e vai direto ao presente dela. Faz quantas idas você configurar por dia (padrão: 2, as que dão prêmio). |
 | **Números de dano** | Crítico clássico da época do Flash (vermelho forte ou dourado), com o "Crítico" desenhado e a mancha de sangue. |
 | **Configurações por conta** | Cada conta pode ter as suas: tipo de plano, mina elite, campanha, abertura da arena, chefão, contribuição da guilda… O que não for ajustado segue o padrão. |
-| **Tela dividida (F3)** | Todas as contas ao mesmo tempo, todas rodando e clicáveis. |
+| **Tela dividida (F3)** | Todas as contas ao mesmo tempo, todas rodando e clicáveis. Com 4 contas fica 2×2, em quadrados iguais. |
+| **Status em arquivo** | Enquanto uma automação roda, o launcher grava o status de cada conta na pasta `status`, ao lado do `.exe` (`status-ao-vivo.txt` e um log por dia). |
 | **Painel das contas** | Ouro, diamantes, vinculados, cristais, poder, energia, essência e PvP de cada conta. |
 | **Reconexão automática** | Se a conexão cair, recarrega a aba e retoma a automação. |
 | **Visual** | Temas do castelo (Cerejeira, Inverno, Outono, Noite, Místico ou imagem sua) com efeitos animados, 17 cenários de batalha e troca de qualquer imagem do jogo. |
@@ -52,6 +54,7 @@ Funciona com a versão **empacotada** do jogo (atualização de 17/12/2026): o p
 - **Missões de ciclo:** "concluir agora" custa 10 diamantes cada, usando os vinculados primeiro (5 por dia).
 - **Chefão Global:** ressuscitar na hora usa diamantes vinculados, só se você ligar a opção (padrão: desligada).
 - **Guilda:** só contribui com ouro se você definir um valor em *Configurações → Guilda* (padrão: 0).
+- **Equipe de Natal:** com as 4 contas no mesmo computador, as idas valem para o prêmio do dia, mas o servidor não as coloca no ranking.
 - **Bot de Planos:** usa a essência do dia e as coordenações do tipo de plano escolhido que estiverem na mochila.
 
 ## Segurança e privacidade

@@ -2,7 +2,7 @@ LEGEND REMAKE PLUS — launcher com automações
 ============================================
 
 COMO USAR
-1. Abra "LegendRemakePlus-1.14.2-portable.exe" (não precisa instalar).
+1. Abra "LegendRemakePlus-1.15.4-portable.exe" (não precisa instalar).
    O Windows pode avisar "Windows protegeu o computador" porque o app não é assinado:
    clique em "Mais informações" > "Executar assim mesmo".
 2. O app abre o site oficial do Legend Remake com as abas de contas de sempre.

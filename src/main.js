@@ -111,6 +111,29 @@ ipcMain.handle('lr:removerTema', async (e, chave) => {
   return true;
 });
 ipcMain.handle('lr:abrirPastaTemas', () => shell.openPath(pastaTemas()));
+// Status das automações em arquivo: pasta "status" ao lado do launcher (o .exe portátil), com reservas
+// (AppData e Documentos) caso o Windows bloqueie. "status-ao-vivo.txt" = o momento; "log-AAAA-MM-DD.txt" = o histórico do dia.
+let pastaStatus = null;
+function acharPastaStatus() {
+  const cands = [];
+  if (process.env.PORTABLE_EXECUTABLE_DIR) cands.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'status'));
+  cands.push(path.join(path.dirname(process.execPath), 'status'));
+  try { cands.push(path.join(app.getPath('userData'), 'status')); } catch (_) {}
+  try { cands.push(path.join(app.getPath('documents'), 'LegendRemakePlus')); } catch (_) {}
+  for (const dir of cands) {
+    try { fs.mkdirSync(dir, { recursive: true }); const t = path.join(dir, '.teste'); fs.writeFileSync(t, 'ok'); fs.unlinkSync(t); return dir; } catch (_) {}
+  }
+  return null;
+}
+ipcMain.on('lr:status', (e, agora, linhas) => {
+  try {
+    if (!pastaStatus) pastaStatus = acharPastaStatus();
+    if (!pastaStatus) return;
+    fs.writeFileSync(path.join(pastaStatus, 'status-ao-vivo.txt'), String(agora || '') + '\nPasta: ' + pastaStatus + '\n');
+    if (linhas) fs.appendFileSync(path.join(pastaStatus, 'log-' + new Date().toISOString().slice(0, 10) + '.txt'), String(linhas));
+  } catch (_) { pastaStatus = null; }
+});
+ipcMain.handle('lr:abrirPastaStatus', () => { if (!pastaStatus) pastaStatus = acharPastaStatus(); return pastaStatus ? shell.openPath(pastaStatus) : 'sem pasta'; });
 ipcMain.on('lr:painel', e => { e.returnValue = fs.readFileSync(path.join(__dirname, 'painel.js'), 'utf8'); });
 
 app.whenReady().then(async () => {

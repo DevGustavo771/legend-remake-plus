@@ -213,7 +213,22 @@
     if (!estado.placar.has(c.id)) estado.placar.set(c.id, { nome: c.nome, v: 0, d: 0, status: '' });
     return estado.placar.get(c.id);
   }
-  const status = (c, s) => { placar(c).status = s; desenhar(); };
+  const status = (c, s) => { const p = placar(c); if (p.status !== s) { p.status = s; registro.push(new Date().toLocaleTimeString('pt-BR') + '  ' + (c.nome || c.id) + ': ' + s); if (registro.length > 500) registro.splice(0, 100); } desenhar(); };
+  // grava os status num arquivo (Documentos\LegendRemakePlus) enquanto uma automação roda — dá para acompanhar de fora
+  const registro = [];
+  setInterval(() => {
+    if (!window.lrApp || !window.lrApp.registrarStatus || (!estado.modo && !registro.length)) return;
+    try {
+      const h = new Date().toLocaleString('pt-BR');
+      let agora = `Legend Remake Plus · ${h}\nAutomação: ${estado.modo || 'nenhuma'}\n\n`;
+      for (const [id, p] of estado.placar) agora += `${p.nome || id}: ${p.status || '-'}\n`;
+      if (estado.modo === 'natal' && window.__lrNatal) {
+        const N = window.__lrNatal;
+        agora += `\nRodada ${N.rodada} · presentes vistos pela equipe: ${N.presentes.size} (${[...N.presentes.values()].map(x => x.cor + (x.pego ? '✔' : '') + '@' + x.x + ',' + x.y + (x.viu ? ' por ' + x.viu : '')).join(' | ')})\nÁreas percorridas: ${N.vistos.size} · varreduras completas: ${N.varreduras | 0} · juntar equipe: ${N.juntar ? 'sim' : 'não'}\n`;
+      }
+      window.lrApp.registrarStatus(agora, registro.length ? registro.splice(0).join('\n') + '\n' : '');
+    } catch (_) {}
+  }, 2000);
 
   // ---------- Arena / Coliseu (salas PvP) ----------
   // Sequência validada: 5026 lista → 5023 cria sala → 5039 inicia (fila) → 157 luta → 4103 resultado.
@@ -294,6 +309,178 @@
     if (!ativo()) status(c, 'Parado');
   }
 
+
+  // ---------- Equipe de Natal (Caça aos Presentes) ----------
+  // As 4 contas estão no launcher: o bot junta o que as 4 abas veem.
+  //  · cor: cada conta não vê a sua; as outras veem → a cor vem delas
+  //  · presentes: todo presente que QUALQUER conta enxergar entra numa memória comum da rodada
+  //  · busca: sem presente conhecido da sua cor, cada conta vasculha a sua faixa do mapa (só chão andável)
+  const NATAL = window.__lrNatal = window.__lrNatal || { rodada: -1, presentes: new Map(), vistos: new Set(), semCor: 0, juntar: false };
+  const BLOCO = 8;   // células por bloco de busca (8 × 20 px)
+  const hojeNatal = () => { const d = new Date(Date.now() - 5 * 3600e3); return d.toISOString().slice(0, 10); };   // o dia do jogo vira às 5h
+  const idasHoje = id => +(localStorage.getItem('lrNatalIdas_' + id + '_' + hojeNatal()) || 0);
+  const somarIda = id => localStorage.setItem('lrNatalIdas_' + id + '_' + hojeNatal(), String(idasHoje(id) + 1));
+  // registra no log tudo que o servidor do evento responde (para entender o ranking)
+  function natalResumo(d) {
+    const o = {}; for (const k of Object.keys(d || {})) if (!['loja', 'cores', 'horario', 'agora'].includes(k)) o[k] = d[k];
+    if (o.ida && o.ida.presentes) o.ida = Object.assign({}, o.ida, { presentes: o.ida.presentes.map(x => (x.cor + (x.pego ? '✔' : '') + '@' + x.x + ',' + x.y)) });
+    if (o.ranking && o.ranking.lista) o.ranking = Object.assign({}, o.ranking, { lista: o.ranking.lista.slice(0, 5).map(x => ({ pos: x.pos, ms: x.ms, membros: (x.membros || []).map(y => y.nome).join('+') })) });
+    let t = ''; try { t = JSON.stringify(o); } catch (_) { t = '(não deu para ler)'; }
+    return t.length > 2500 ? t.slice(0, 2500) + '…' : t;
+  }
+  function natalEscutar(c, m) {
+    if (!m || !m.ouvir || m.__lrEscuta) return; m.__lrEscuta = true;
+    let ultEstado = 0;
+    m.ouvir((ev, d) => {
+      try {
+        if (ev === 'estado' || ev === 'tempo') { if (Date.now() - ultEstado < 15000) return; ultEstado = Date.now(); }
+        registro.push(new Date().toLocaleTimeString('pt-BR') + '  ' + c.nome + ' ⇐ servidor [' + ev + ']' + (d && d.aviso ? ' aviso: "' + d.aviso + '"' : '') + ' ' + natalResumo(d));
+        if (ev === 'fim') {
+          somarIda(c.id);
+          // pede o ranking logo depois de cada ida, para ver se ela entrou
+          setTimeout(() => { try { m.enviar({ acao: 'ranking' }); } catch (_) {} }, 3000);
+        }
+      } catch (_) {}
+    });
+  }
+  function natalRodada(r) {
+    if (NATAL.rodada === r) return;
+    if (NATAL.rodada >= 0 && NATAL.semCor > 8) NATAL.juntar = true;   // cor demorou: o jogo pede proximidade → juntar no início
+    NATAL.rodada = r; NATAL.presentes = new Map(); NATAL.vistos = new Set(); NATAL.semCor = 0;
+  }
+  function natalJuntarPresentes(todas, rodada) {
+    for (const k of todas) {
+      try {
+        const ida = k.jogo.equipeNatal && k.jogo.equipeNatal.ida; if (!ida || ida.rodada !== rodada) continue;
+        for (const p of ida.presentes || []) {
+          const v = NATAL.presentes.get(p.id);
+          if (!v) NATAL.presentes.set(p.id, { id: p.id, x: p.x, y: p.y, cor: p.cor, pego: !!p.pego, viu: k.nome });
+          else if (p.pego) v.pego = true;
+        }
+      } catch (_) {}
+    }
+  }
+  function natalMarcarVisto(cel) { const bx = Math.floor(cel[0] / BLOCO), by = Math.floor(cel[1] / BLOCO); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) NATAL.vistos.add((bx + dx) + '_' + (by + dy)); }
+  // próximo bloco de chão ainda não visto, de preferência dentro da faixa desta conta
+  function natalProximoBloco(grade, cel, faixa, nFaixas) {
+    const bw = Math.ceil(grade.w / BLOCO), bh = Math.ceil(grade.h / BLOCO);
+    const x0 = Math.floor(bw * faixa / nFaixas), x1 = Math.floor(bw * (faixa + 1) / nFaixas);
+    let melhor = null, dMelhor = 1e9, fora = null, dFora = 1e9;
+    for (let bx = 0; bx < bw; bx++) for (let by = 0; by < bh; by++) {
+      if (NATAL.vistos.has(bx + '_' + by)) continue;
+      const c = grade.vizinhaAndavel(bx * BLOCO + (BLOCO >> 1), by * BLOCO + (BLOCO >> 1), BLOCO >> 1); if (!c) continue;
+      const d = Math.hypot(c[0] - cel[0], c[1] - cel[1]);
+      if (bx >= x0 && bx < x1) { if (d < dMelhor) { dMelhor = d; melhor = c; } }
+      else if (d < dFora) { dFora = d; fora = c; }
+    }
+    if (!melhor && !fora && NATAL.vistos.size) { NATAL.vistos.clear(); NATAL.varreduras = (NATAL.varreduras | 0) + 1; return natalProximoBloco(grade, cel, faixa, nFaixas); }   // mapa todo visto sem achar: recomeça
+    return melhor || fora;
+  }
+  function natalCentroFaixa(grade, faixa, nFaixas) {
+    const cx = Math.floor(grade.w * (faixa + 0.5) / nFaixas), cy = grade.h >> 1;
+    for (let r = 0; r < Math.max(grade.w, grade.h); r += 4) { const c = grade.vizinhaAndavel(cx, cy + ((r / 4) % 2 ? r : -r), 6); if (c) return c; }
+    return null;
+  }
+  async function loopNatal(c, ativo) {
+    let j = c.jogo; let ultVer = 0, ultIni = 0, ultCeu = 0, ultClique = 0, ultAndar = 0, alvoAnt = 0, destino = null, outras = [], ultContas = 0, premio = false;
+    const corNome = (m, id) => { try { return m.cor(id).nome || id; } catch (_) { return id; } };
+    const irCel = (cn, cel) => { try { return cn.irPara(cel[0] * 20 + 10, cel[1] * 20 + 10, !1, !1, !0); } catch (_) { return false; } };
+    while (ativo()) {
+      try {
+        const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
+        const m = j.equipeNatal;
+        if (!m) { status(c, 'Natal: o evento ainda não carregou nesta conta (abra a janela do evento uma vez)'); await dorme(4000); continue; }
+        natalEscutar(c, m);
+        const agora = Date.now(); const eu = j.jogador.id | 0;
+        if (agora - ultVer > 20000) { ultVer = agora; try { m.enviar({ acao: 'ver' }); } catch (_) {} }
+        if (agora - ultContas > 5000) { ultContas = agora; try { outras = (await contas()).filter(k => k.id !== eu); } catch (_) {} }
+        const est = m.estado || {}; const ida = m.ida;
+        if (!m.ativa) {
+          const meta = Math.max(1, +cc(c, 'natalIdas') || 2), feitas = idasHoje(eu);
+          placar(c).v = feitas;
+          if (feitas >= meta) { status(c, `Natal: ${feitas} ida${feitas > 1 ? 's' : ''} feita${feitas > 1 ? 's' : ''} hoje ✔ (meta: ${meta})`); await dorme(5000); continue; }
+          const eq = est.equipe, hr = est.horario || {};
+          if (!eq) { status(c, 'Natal: monte a equipe de 4 no jogo (aba Equipe do evento)'); await dorme(4000); continue; }
+          if (eq.lider !== eu) { status(c, 'Natal: na equipe — esperando o líder iniciar'); await dorme(3000); continue; }
+          const precisa = est.jogadores || 4;
+          if ((eq.membros || []).length < precisa) { status(c, `Natal: equipe com ${(eq.membros || []).length}/${precisa} — convide as outras contas`); await dorme(4000); continue; }
+          const off = (eq.membros || []).find(x => !x.online); if (off) { status(c, `Natal: ${off.nome} está offline`); await dorme(4000); continue; }
+          if (!hr.aberto) { status(c, hr.proximo ? 'Natal: esperando o horário abrir' : 'Natal: os horários de hoje acabaram'); await dorme(5000); continue; }
+          // só a líder inicia, e só enquanto TODAS as contas da equipe que estão no launcher estiverem abaixo da meta
+          const atrasadas = [c, ...outras].filter(k => (eq.membros || []).some(x => x.id === k.id) && idasHoje(k.id) < meta);
+          if (!atrasadas.length) { status(c, `Natal: meta de ${meta} idas cumprida ✔`); await dorme(5000); continue; }
+          if (agora - ultIni > 30000) { ultIni = agora; status(c, `Natal: iniciando a ida ${feitas + 1} de ${meta} (líder)`); m.enviar({ acao: 'iniciar' }); }
+          await dorme(3000); continue;
+        }
+        const cn = j.cena;
+        if (cena(j) !== 'ceu') {
+          if (cena(j) !== 'batalha' && agora - ultCeu > 20000) { ultCeu = agora; status(c, 'Natal: indo ao Reino do Céu'); try { m._irAoCeu ? m._irAoCeu() : j.abrirJanela('irCeu'); } catch (_) {} }
+          await dorme(2000); continue;
+        }
+        const p0 = cn.proprio, grade = cn.grade, nat = cn.natal;
+        if (!p0 || !grade || !nat || !ida) { await dorme(800); continue; }
+        // ordem fixa das contas da equipe (pela id) → faixa do mapa de cada uma
+        const equipe = (ida.membros || []).map(x => x.id).sort((a, b) => a - b);
+        const faixa = Math.max(0, equipe.indexOf(eu)), nF = Math.max(1, equipe.length);
+        if (ida.fase !== 'rodada') {
+          destino = null; alvoAnt = 0;
+          // entre rodadas: cada conta já se posiciona na sua faixa (ou junto do líder, se o jogo exigir proximidade para ver as cores)
+          let pos = null;
+          if (NATAL.juntar) { const lid = outras.find(k => k.id === equipe[0]); const pp = lid && lid.jogo.cena && lid.jogo.cena.proprio; if (pp && pp.celula) pos = pp.celula; }
+          else pos = natalCentroFaixa(grade, faixa, nF);
+          if (pos && Math.hypot(pos[0] - p0.celula[0], pos[1] - p0.celula[1]) > 6 && agora - ultAndar > 5000) { ultAndar = agora; irCel(cn, pos); }
+          status(c, `Natal: ${ida.fase === 'intervalo' ? 'intervalo — rodada ' + ((ida.rodada | 0) + 1) + ' em ' + m.restante() + 's' : 'aguardando a rodada'}${NATAL.juntar ? ' · juntando a equipe' : ' · indo para a faixa ' + (faixa + 1)}`);
+          await dorme(1000); continue;
+        }
+        natalRodada(ida.rodada);
+        const meu = (ida.membros || []).find(x => x.id === eu);
+        if (meu && meu.pegou) { status(c, `Natal: rodada ${ida.rodada} — presente coletado ✔ (ajudando a achar os outros)`); }
+        // memória comum: presentes vistos por qualquer conta + áreas já percorridas
+        natalJuntarPresentes([c, ...outras], ida.rodada);
+        natalMarcarVisto(p0.celula);
+        // a minha cor, vista pelas outras contas
+        let cor = null;
+        for (const k of outras) {
+          try { const mk = k.jogo.equipeNatal; const x = mk && mk.ida && (mk.ida.membros || []).find(y => y.id === eu); if (x && x.cor != null && mk.ida.rodada === ida.rodada) { cor = x.cor; break; } } catch (_) {}
+        }
+        if (cor == null && !(meu && meu.pegou)) {
+          NATAL.semCor++;
+          // perto da equipe para os outros enxergarem a minha cor
+          const lid = outras.find(k => k.id !== eu && k.jogo.cena && k.jogo.cena.proprio);
+          const pp = lid && lid.jogo.cena.proprio.celula;
+          if (pp && Math.hypot(pp[0] - p0.celula[0], pp[1] - p0.celula[1]) > 5 && agora - ultAndar > 4000) { ultAndar = agora; irCel(cn, pp); }
+          status(c, `Natal: rodada ${ida.rodada} — esperando outra conta ver a minha cor`); await dorme(700); continue;
+        }
+        if (nat.coleta) { status(c, `Natal: rodada ${ida.rodada} — coletando o presente ${corNome(m, cor)}`); await dorme(500); continue; }
+        // presente da minha cor: no que esta conta vê, senão no que as outras viram
+        const meus = cor == null || (meu && meu.pegou) ? [] : [...NATAL.presentes.values()].filter(x => !x.pego && x.cor === cor);
+        const [cx, cy] = p0.celula;
+        meus.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+        const alvo = meus[0];
+        if (alvo) {
+          const visivel = (ida.presentes || []).some(x => x.id === alvo.id && !x.pego);
+          if (visivel) {
+            if (nat.alvo !== alvo.id || alvoAnt !== alvo.id || agora - ultClique > 6000) { alvoAnt = alvo.id; ultClique = agora; nat._clicou({ dados: (ida.presentes || []).find(x => x.id === alvo.id) }); }
+            status(c, `Natal: rodada ${ida.rodada} — cor ${corNome(m, cor)}, indo ao presente`);
+          } else {
+            if (!destino || destino[0] !== alvo.x || destino[1] !== alvo.y || agora - ultAndar > 6000) { destino = [alvo.x, alvo.y]; ultAndar = agora; irCel(cn, destino); }
+            status(c, `Natal: rodada ${ida.rodada} — cor ${corNome(m, cor)}, indo ao presente que ${alvo.viu} achou`);
+          }
+          await dorme(500); continue;
+        }
+        // ninguém achou ainda: vasculha a sua faixa (chão andável, áreas não percorridas)
+        const chegou = destino && Math.hypot(destino[0] - cx, destino[1] - cy) < 3;
+        if (!destino || chegou || (p0.parado && agora - ultAndar > 2500) || agora - ultAndar > 9000) {
+          destino = natalProximoBloco(grade, p0.celula, faixa, nF); ultAndar = agora;
+          if (destino) irCel(cn, destino);
+        }
+        if (!(meu && meu.pegou)) status(c, `Natal: rodada ${ida.rodada} — cor ${corNome(m, cor)}, procurando na faixa ${faixa + 1} (${NATAL.presentes.size} presentes já vistos pela equipe)`);
+        await dorme(600);
+      } catch (e) { status(c, 'Natal: ' + e.message); await dorme(3000); }
+    }
+    if (!ativo()) status(c, 'Parado');
+  }
+
   // ---------- Arredores (exploração / Astrolábio) ----------
   // Usa a busca automática do próprio jogo (botão de auto pesquisa) e vigia travamentos.
   async function loopArredores(c, ativo) {
@@ -341,11 +528,11 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2 },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite']);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas']);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -723,7 +910,7 @@
           if (r.modo && r.modo !== 'pvp' && estado.token === r.token && estado.modo === r.modo) {
             const c = { id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f };
             const ativo = () => estado.token === r.token;
-            const fn = { chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos }[r.modo];
+            const fn = { chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal }[r.modo];
             if (fn) setTimeout(() => fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message)), 5000);
           }
         }
@@ -1424,8 +1611,13 @@
       const pendente = lista.find(pl => { const L = B.layout(B.nPisosDe(pl)); return ativa(pl, 3) && L.olhos.some(o => !ativa(pl, o.sala)); });
       const tipo = cc(c, 'planosTipo') || 'medio';
       try {
-        if (pendente) { status(c, 'Planos: completando o plano ' + pendente.planesId); await B.completar(pendente.planesId); placar(c).v++; }
-        else if (lista.length < (j.planos.maxPlanesCount || 2)) { const pl = await B.buscarElite(6, tipo, cc(c, 'planosElite') !== false); await B.completar(pl.planesId); placar(c).v++; }
+        const NOME_N = { 5: 'atual', 11: 'baixo/médio', 17: 'grande' }; const NOME_T = { atual: 'atual', baixo: 'baixo', medio: 'médio', grande: 'grande' };
+        if (pendente) {
+          const n = B.nPisosDe(pendente); const nome = (P.tplPlano && (P.tplPlano(j, pendente.planesTempId) || {}).PlanesName) || ('plano ' + (NOME_N[n] || ''));
+          status(c, `Planos: terminando o ${nome} que já estava aberto (só depois abre um ${NOME_T[tipo]})`);
+          await B.completar(pendente.planesId); placar(c).v++;
+        }
+        else if (lista.length < (j.planos.maxPlanesCount || 2)) { status(c, 'Planos: abrindo plano ' + NOME_T[tipo]); const pl = await B.buscarElite(6, tipo, cc(c, 'planosElite') !== false); await B.completar(pl.planesId); placar(c).v++; }
         else { status(c, 'Planos: todas as vagas de plano já estão completas'); break; }
       } catch (e) { status(c, 'Planos: ' + e.message); break; }
       await B.sair();
@@ -1442,11 +1634,12 @@
     if (!lista.length) { estado.msg = 'Nenhuma conta marcada (ou logada) para esta automação.'; desenhar(); return; }
     estado.msg = '';
     if (modo === 'pvp' && cfg.dividirPvp !== false && !grade.on) ligarGrade(true);
+    if (modo === 'natal' && !grade.on) ligarGrade(true);   // as 4 contas precisam andar ao mesmo tempo
     const token = {}; estado.token = token;
     const ativo = () => estado.token === token;
     for (const c of lista) {
       placar(c);
-      const fn = { pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos }[modo];
+      const fn = { pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal }[modo];
       fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message));
     }
     desenhar();
@@ -1473,6 +1666,7 @@
     chefao: '<path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6z"/><path d="M9 12l2 2 4-4"/>',
     arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
+    natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
     planos: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5" opacity=".5"/>',
     minas: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
     visual: '<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
@@ -1489,7 +1683,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['planos', 'Bot de Planos'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -1497,6 +1691,7 @@
     chefao: { titulo: 'Chefão Global', desc: 'Pode iniciar antes do horário: espera abrir, entra na hora, luta no Auto (o jogo reentra sozinho a cada morte) e volta ao castelo quando o chefão fecha.', modo: 'chefao' },
     arredores: { titulo: 'Exploração dos Arredores', desc: 'Usa a busca automática do jogo, destrava o personagem quando prende e volta ao castelo no fim.', modo: 'arredores' },
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
+    natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Para 4 contas suas no launcher, na mesma equipe do evento. O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelo que as outras 3 veem e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
     planos: { titulo: 'Bot de Planos', desc: 'Abre o plano do tipo escolhido abaixo, garante a mina do 1º piso (Elite, se marcado — senão exclui e abre outro), pega as chaves de ouro no transmissor secundário, sobe pelos pisos e ocupa a mina de cada olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
   };
 
@@ -1647,20 +1842,27 @@
     if (!cont || itens.length < 2) { if (grade.on) desligarGrade(true); return; }
     if (!grade.principal || !itens.includes(grade.principal)) grade.principal = itens.find(visivel) || itens[0];
     const outros = itens.filter(b => b !== grade.principal); const n = itens.length;
-    // colunas da parte de baixo
-    const colsBaixo = n <= 3 ? n - 1 : n <= 5 ? 2 : 3;
-    const linhasBaixo = Math.ceil(outros.length / colsBaixo);
-    cont.style.setProperty('grid-template-columns', `repeat(${colsBaixo},minmax(0,1fr))`, 'important');
-    // em cima ocupa mais espaço quando há muitas contas embaixo
-    cont.style.setProperty('grid-template-rows', `${linhasBaixo > 1 ? 1.2 : 1}fr repeat(${linhasBaixo},minmax(0,1fr))`, 'important');
+    // 4 contas, ou 6 ou mais: quadrados iguais (2×2, 3×2, 3×3…). 2, 3 ou 5: a principal em cima, as outras embaixo.
+    const iguais = n === 4 || n >= 6;
+    if (iguais) {
+      const cols = Math.ceil(Math.sqrt(n)), linhas = Math.ceil(n / cols);
+      cont.style.setProperty('grid-template-columns', `repeat(${cols},minmax(0,1fr))`, 'important');
+      cont.style.setProperty('grid-template-rows', `repeat(${linhas},minmax(0,1fr))`, 'important');
+    } else {
+      const colsBaixo = n <= 3 ? n - 1 : 2;
+      const linhasBaixo = Math.ceil(outros.length / colsBaixo);
+      cont.style.setProperty('grid-template-columns', `repeat(${colsBaixo},minmax(0,1fr))`, 'important');
+      cont.style.setProperty('grid-template-rows', `${linhasBaixo > 1 ? 1.2 : 1}fr repeat(${linhasBaixo},minmax(0,1fr))`, 'important');
+    }
     for (const b of itens) {
       b.classList.add('lrg-item'); b.classList.toggle('lrg-principal', b === grade.principal);
-      b.style.setProperty('order', b === grade.principal ? '0' : String(1 + outros.indexOf(b)), 'important');
-      b.style.setProperty('grid-column', b === grade.principal ? '1 / -1' : 'auto', 'important');
+      // nos quadrados iguais cada conta fica no lugar da sua aba; a principal só ganha o contorno dourado
+      b.style.setProperty('order', iguais ? String(itens.indexOf(b)) : b === grade.principal ? '0' : String(1 + outros.indexOf(b)), 'important');
+      b.style.setProperty('grid-column', !iguais && b === grade.principal ? '1 / -1' : 'auto', 'important');
       let r = b.querySelector(':scope > .lrg-rot');
       if (!r) { r = document.createElement('div'); r.className = 'lrg-rot'; r.title = 'Trazer esta conta para cima'; r.onclick = ev => { ev.stopPropagation(); grade.principal = b; montarGrade(); avisarTamanho(); }; b.appendChild(r); }
       const nome = nomeDaConta(b);
-      const html = b === grade.principal ? `<b>★ ${esc(nome)}</b>` : `${esc(nome)} <i>↑ trazer</i>`;
+      const html = b === grade.principal ? `<b>★ ${esc(nome)}</b>` : iguais ? `${esc(nome)}` : `${esc(nome)} <i>↑ trazer</i>`;
       if (r.innerHTML !== html) r.innerHTML = html;
     }
   }
@@ -1904,6 +2106,12 @@
       <p style="margin:6px 0 0"><small>A cada vez sua, usa a próxima tecla pronta da sequência e volta ao início no fim. Tecla em recarga é pulada.</small></p>
       ${sw('chefeRenascer', 'Ressuscitar na hora (diamantes vinculados)', 'igual a "Batalhar" + "não alertar mais" + OK: paga a ressurreição e volta direto para o chefão')}</div>`;
   }
+  function blocoNatal() {
+    const feitas = contasAbertas().map(k => `${esc(k.nome)}: ${idasHoje(k.id)}`).join(' · ');
+    return barraConta() + `<div class="card"><h3>Idas por dia</h3>
+      <div class="campo"><div>Quantas idas fazer hoje${marca('natalIdas')}<br><small style="color:var(--mut)">o prêmio vale em 2 idas por dia; depois disso a líder para de iniciar</small></div><input data-c="natalIdas" type="number" min="1" max="20" value="${esc(vc('natalIdas') || 2)}" style="width:70px"></div>
+      <p style="margin:4px 0 0"><small>Feitas hoje (o dia vira às 5h): ${feitas || '—'}</small></p></div>`;
+  }
   function blocoPlanos() {
     const op = (v, t) => `<option value="${v}" ${(vc('planosTipo') || 'medio') === v ? 'selected' : ''}>${t}</option>`;
     return barraConta() + `<div class="card"><h3>Tipo de plano</h3>
@@ -1920,7 +2128,7 @@
     $('.sub').textContent = estado.modo ? 'Rodando: ' + (AUTOMACOES[estado.modo] || {}).titulo : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && estado.modo === AUTOMACOES[b.dataset.s].modo)); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
