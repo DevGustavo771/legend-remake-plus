@@ -209,8 +209,13 @@
 
   // ---------- estado e placar ----------
   const estado = { modo: null, rodando: new Map(), placar: new Map(), msg: '' };
+  // cada conta roda a SUA automação: id → { modo, token }. Iniciar uma automação só mexe nas contas marcadas nela.
+  const porConta = new Map();
+  const modosRodando = () => [...new Set([...porConta.values()].map(x => x.modo))];
+  const rodandoModo = m => [...porConta.values()].some(x => x.modo === m);
+  function atualizarModo() { const m = modosRodando(); estado.modo = m.length === 1 ? m[0] : m.length ? 'varias' : null; }
   function placar(c) {
-    if (!estado.placar.has(c.id)) estado.placar.set(c.id, { nome: c.nome, v: 0, d: 0, status: '' });
+    if (!estado.placar.has(c.id)) estado.placar.set(c.id, { nome: c.nome, v: 0, d: 0, status: '', modo: (porConta.get(c.id) || {}).modo || estado.ultimoModo });
     return estado.placar.get(c.id);
   }
   const status = (c, s) => { const p = placar(c); if (p.status !== s) { p.status = s; registro.push(new Date().toLocaleTimeString('pt-BR') + '  ' + (c.nome || c.id) + ': ' + s); if (registro.length > 500) registro.splice(0, 100); } desenhar(); };
@@ -220,9 +225,9 @@
     if (!window.lrApp || !window.lrApp.registrarStatus || (!estado.modo && !registro.length)) return;
     try {
       const h = new Date().toLocaleString('pt-BR');
-      let agora = `Legend Remake Plus · ${h}\nAutomação: ${estado.modo || 'nenhuma'}\n\n`;
-      for (const [id, p] of estado.placar) agora += `${p.nome || id}: ${p.status || '-'}\n`;
-      if (estado.modo === 'natal' && window.__lrNatal) {
+      let agora = `Legend Remake Plus · ${h}\nAutomações: ${modosRodando().join(', ') || 'nenhuma'}\n\n`;
+      for (const [id, p] of estado.placar) agora += `${p.nome || id} [${p.modo || '-'}]: ${p.status || '-'}\n`;
+      if (rodandoModo('natal') && window.__lrNatal) {
         const N = window.__lrNatal;
         agora += `\nRodada ${N.rodada} · presentes vistos pela equipe: ${N.presentes.size} (${[...N.presentes.values()].map(x => x.cor + (x.pego ? '✔' : '') + '@' + x.x + ',' + x.y + (x.viu ? ' por ' + x.viu : '')).join(' | ')})\nÁreas percorridas: ${N.vistos.size} · varreduras completas: ${N.varreduras | 0} · juntar equipe: ${N.juntar ? 'sim' : 'não'}\n`;
       }
@@ -1000,7 +1005,7 @@
           reconexao.tentativas.push(Date.now());
           const nome = j.jogador.apelido;
           reconexao.log.push({ t: Date.now(), nome }); toast(`${nome}: conexão caiu — reconectando…`);
-          f.__retomar = { modo: estado.modo, token: estado.token, nome }; f.__quedaDesde = 0;
+          { const r0 = porConta.get(j.jogador.id); f.__retomar = { modo: r0 && r0.modo, token: r0 && r0.token, id: j.jogador.id, nome }; } f.__quedaDesde = 0;
           try { w.sessionStorage.removeItem('fm_reconexoes'); w.sessionStorage.setItem('fm_auto', '1'); } catch (_) {}
           w.location.reload();
           continue;
@@ -1008,10 +1013,11 @@
         // voltou: retoma a automação que estava rodando (a Arena se retoma sozinha)
         if (j && f.__retomar && j.jogador && j.jogador.id && j.cena && j.cena.raiz) {
           const r = f.__retomar; f.__retomar = null; toast(`${r.nome}: reconectado.`);
-          if (r.modo && r.modo !== 'pvp' && estado.token === r.token && estado.modo === r.modo) {
+          const r1 = porConta.get(r.id);
+          if (r.modo && r.modo !== 'pvp' && r1 && r1.token === r.token) {
             const c = { id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f };
-            const ativo = () => estado.token === r.token;
-            const fn = { chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer }[r.modo];
+            const ativo = () => { const x = porConta.get(r.id); return !!x && x.token === r.token; }; c.ativo = ativo;
+            const fn = LOOPS()[r.modo];
             if (fn) setTimeout(() => fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message)), 5000);
           }
         }
@@ -1387,7 +1393,7 @@
   async function etapaPlanos(c) {
     const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
     if (tarefaFeita(j, 42) === true) throw new JaFeito('já completo');
-    const B = await criarBotPlanos(j, P, { protetor: false, log: (...a) => { status(c, 'Diárias → Planos: ' + a.join(' ')); console.info('[planos diária]', c.nome, ...a); } });
+    const B = await criarBotPlanos(j, P, { protetor: false, parado: () => !!(c.ativo && !c.ativo()), log: (...a) => { status(c, 'Diárias → Planos: ' + a.join(' ')); console.info('[planos diária]', c.nome, ...a); } });
     let feito = false;
     try {
       const planos = await B.lista();
@@ -1398,7 +1404,7 @@
         const ativos = new Set((pl.planesLayerList || []).filter(l => l.isActived).map(l => l.layerId));
         const pisos = [base + 1, base + 4, base + 5, base + 6, base + 7].filter(id => id === base + 1 || ativos.has(id));
         for (const layer of pisos) {
-          if (feito || window.__botParar) break;
+          if (feito || (c.ativo && !c.ativo())) break;
           try {
             await B.entrar(pl.planesId, layer);
             if (B.W().layerId !== layer) continue;
@@ -1466,7 +1472,7 @@
     const n = k => resumo.filter(r => r.est === k).length;
     status(c, `Diárias concluídas · ${n('ok')} feitas agora · ${n('hoje')} já feitas · ${n('erro')} com erro`);
     placar(c).fim = true;
-    if ([...estado.placar.values()].every(p => p.fim) && estado.modo === 'diarias') { estado.modo = null; desenhar(); toast('Diárias concluídas nas contas escolhidas.'); }
+    if ([...estado.placar.values()].filter(p => p.modo === 'diarias').every(p => p.fim) && rodandoModo('diarias')) { for (const [id, r] of [...porConta]) if (r.modo === 'diarias') porConta.delete(id); atualizarModo(); desenhar(); toast('Diárias concluídas nas contas escolhidas.'); }
   }
   // Chefão dentro das diárias: entra, luta e segue (não fica esperando o próximo).
   async function loopChefaoUmaVez(c, ativo) {
@@ -1596,7 +1602,7 @@
     // Anda quadrado por quadrado (o jogo recusa clique longe depois de pular de piso pelo mapa).
     // Cada passo: ANDAR [de x,y, para x,y]. Ao chegar no destino: ANDAR [x,y] (é isso que ativa evento/transmissor).
     async function umPasso(x, y) {
-      if (window.__botParar) throw new Error('parado');
+      if ((opt.parado ? opt.parado() : window.__botParar)) throw new Error('parado');
       const w = W(); const de = [w.posX, w.posY];
       P.enviarPlanos(j, P.OP.ANDAR, [de[0], de[1], x, y]);
       const t0 = Date.now();
@@ -1748,7 +1754,7 @@
     // Ciclo: abre plano médio → 1º piso → olho; sem elite, exclui e tenta outro.
     async function buscarElite(maxPlanos = 5, tipo = 'medio', exigirElite = true) {
       for (let n = 1; n <= maxPlanos; n++) {
-        if (window.__botParar) throw new Error('parado');
+        if ((opt.parado ? opt.parado() : window.__botParar)) throw new Error('parado');
         const plano = await abrirPlano(tipo);
         const r = await piso1(plano, !exigirElite);
         if (r === 'elite') { log('✔ mina ELITE ocupada no plano', plano.planesId); return plano; }
@@ -1823,7 +1829,7 @@
       }
       let ultima = null;
       for (const o of L.olhos.slice(1)) {
-        if (window.__botParar) throw new Error('parado');
+        if ((opt.parado ? opt.parado() : window.__botParar)) throw new Error('parado');
         if (ativo(o.sala)) { log('olho do piso', o.de, 'já ocupado'); continue; }
         await subirAte(b, L, o.de);
         ultima = await ocuparMinaDoOlho(b + o.sala);
@@ -1856,7 +1862,7 @@
   // Regra: 1º piso precisa de Mina Elite (senão exclui e abre outro); depois chave dourada → pisos 2..5 → olho do 5º piso.
   async function loopBotPlanos(c, ativo) {
     const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
-    const B = await criarBotPlanos(j, P, { protetor: !!cc(c, 'protetor'), log: (...a) => { status(c, 'Planos: ' + a.join(' ')); console.info('[botPlanos]', c.nome, ...a); } });
+    const B = await criarBotPlanos(j, P, { protetor: !!cc(c, 'protetor'), parado: () => !!(c.ativo && !c.ativo()), log: (...a) => { status(c, 'Planos: ' + a.join(' ')); console.info('[botPlanos]', c.nome, ...a); } });
     const ENERGIA_MIN = 1;     // só para quando a essência zerar
     while (ativo()) {
       if ((j.planos.energyLeft | 0) < ENERGIA_MIN) { status(c, `Planos: essência baixa (${j.planos.energyLeft}) — parado`); break; }
@@ -1880,25 +1886,31 @@
   }
 
   // ---------- controle ----------
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer });
   async function iniciar(modo) {
-    parar();
-    estado.modo = modo; estado.ultimoModo = modo; estado.placar.clear(); window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
+    estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
     const lista = (await contas()).filter(c => !ex.has(c.id));
     if (!lista.length) { estado.msg = 'Nenhuma conta marcada (ou logada) para esta automação.'; desenhar(); return; }
     estado.msg = '';
     if (modo === 'pvp' && cfg.dividirPvp !== false && !grade.on) ligarGrade(true);
-    if (modo === 'natal' && !grade.on) ligarGrade(true);   // as 4 contas precisam andar ao mesmo tempo
-    const token = {}; estado.token = token;
-    const ativo = () => estado.token === token;
+    if (modo === 'natal' && !grade.on) ligarGrade(true);   // as contas precisam andar ao mesmo tempo
     for (const c of lista) {
-      placar(c);
-      const fn = { pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer }[modo];
-      fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message));
+      // a conta troca de automação: o token novo faz a anterior parar sozinha só nela
+      const token = {}; porConta.set(c.id, { modo, token });
+      const ativo = () => { const r = porConta.get(c.id); return !!r && r.token === token; };
+      c.ativo = ativo;
+      estado.placar.delete(c.id); const p = placar(c); p.modo = modo;
+      LOOPS()[modo](c, ativo).catch(e => status(c, 'Erro: ' + e.message)).finally(() => { const r = porConta.get(c.id); if (r && r.token === token) { porConta.delete(c.id); atualizarModo(); desenhar(); } });
     }
-    desenhar();
+    atualizarModo(); desenhar();
   }
-  function parar() { estado.token = null; estado.modo = null; window.__botParar = true; desenhar(); }
+  // parar(modo): só as contas daquela automação; parar(): todas
+  function parar(modo) {
+    for (const [id, r] of [...porConta]) if (!modo || r.modo === modo) porConta.delete(id);
+    if (!modo) window.__botParar = true;
+    atualizarModo(); desenhar();
+  }
   async function castelo() {
     parar();
     for (const c of await contas()) {
@@ -2174,10 +2186,10 @@
   setInterval(() => { for (const f of document.querySelectorAll('iframe')) { try { const w = f.contentWindow; if (!w.__lrF3) { w.__lrF3 = 1; w.addEventListener('keydown', e => { if (e.key === 'F3') { e.preventDefault(); alternarGrade(); } }, true); } } catch (_) {} } }, 3000);
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function blocoContas() {
-    const lista = [...estado.placar.values()];
+  function blocoContas(modo) {
+    const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '' }[estado.ultimoModo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -2205,13 +2217,13 @@
   function blocoEscolhaContas(modo) {
     const l = contasAbertas(); if (!l.length) return '';
     const ex = excluidas(modo); const marcadas = l.filter(x => !ex.has(x.id)).length;
-    return `<div class="rot" style="margin-top:10px">Rodar em (${marcadas}/${l.length})</div><div class="chips">${l.map(x => `<label class="chip" style="cursor:pointer;display:inline-flex;gap:6px;align-items:center;${ex.has(x.id) ? 'opacity:.5' : 'box-shadow:inset 0 0 0 1px rgba(246,199,94,.5)'}"><input type="checkbox" data-conta="${x.id}" data-modo="${modo}" ${ex.has(x.id) ? '' : 'checked'} style="accent-color:#f6c75e">${esc(x.nome)}</label>`).join('')}</div>`;
+    return `<div class="rot" style="margin-top:10px">Rodar em (${marcadas}/${l.length})</div><div class="chips">${l.map(x => `<label class="chip" style="cursor:pointer;display:inline-flex;gap:6px;align-items:center;${ex.has(x.id) ? 'opacity:.5' : 'box-shadow:inset 0 0 0 1px rgba(246,199,94,.5)'}"><input type="checkbox" data-conta="${x.id}" data-modo="${modo}" ${ex.has(x.id) ? '' : 'checked'} style="accent-color:#f6c75e">${esc(x.nome)}${(() => { const r = porConta.get(x.id); return r && r.modo !== modo ? ` <small style="color:var(--ouro1)">· em ${esc(((AUTOMACOES[r.modo] || {}).titulo || r.modo).split(' (')[0])}</small>` : ''; })()}</label>`).join('')}</div>${l.some(x => !ex.has(x.id) && porConta.has(x.id) && porConta.get(x.id).modo !== modo) ? '<p style="margin:4px 0 0"><small style="color:var(--mut)">Contas marcadas que já estão em outra automação passam para esta. As desmarcadas continuam no que estão fazendo.</small></p>' : ''}`;
   }
   function renderAutomacao(k) {
-    const a = AUTOMACOES[k]; const rodando = estado.modo === a.modo;
+    const a = AUTOMACOES[k]; const rodando = rodandoModo(a.modo);
     return `<div class="card"><h3>${a.titulo}</h3><p>${a.desc}</p>${rodando ? '' : blocoEscolhaContas(a.modo)}<div class="linha">
-      ${rodando ? `<button class="btn stop" data-parar>${svg('stop', 15)} Parar</button>` : `<button class="btn pri" data-iniciar="${a.modo}">${svg('play', 15)} Iniciar nas contas marcadas</button>`}
-      </div></div>${estado.ultimoModo === a.modo ? (a.modo === 'diarias' && estado.resumo && Object.keys(estado.resumo).length ? blocoResumoDiarias() : blocoContas()) : ''}${estado.msg ? `<p style="color:#e0a060">${esc(estado.msg)}</p>` : ''}`;
+      ${rodando ? `<button class="btn stop" data-parar="${a.modo}">${svg('stop', 15)} Parar</button>` : `<button class="btn pri" data-iniciar="${a.modo}">${svg('play', 15)} Iniciar nas contas marcadas</button>`}
+      </div></div>${[...estado.placar.values()].some(p => p.modo === a.modo) ? (a.modo === 'diarias' && estado.resumo && Object.keys(estado.resumo).length ? blocoResumoDiarias() : blocoContas(a.modo)) : ''}${estado.msg ? `<p style="color:#e0a060">${esc(estado.msg)}</p>` : ''}`;
   }
   // valor mostrado no painel: o da conta em edição (se tiver próprio) ou o padrão
   const vc = k => editConta != null && POR_CONTA.has(k) ? cc(editConta, k) : cfg[k];
@@ -2406,8 +2418,8 @@
   function renderizar(soTopo = false) {
     const nomes = Object.fromEntries(SECOES);
     $('.tit').textContent = nomes[secao] || '';
-    $('.sub').textContent = estado.modo ? 'Rodando: ' + (AUTOMACOES[estado.modo] || {}).titulo : 'Nenhuma automação rodando';
-    el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && estado.modo === AUTOMACOES[b.dataset.s].modo)); });
+    $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
+    el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
     corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
@@ -2439,7 +2451,7 @@
     if (b.dataset.fbatalha !== undefined) { const n = +b.dataset.fbatalha; await definirVisual('batalha', n); toast(n ? 'Cenário ' + n + ' nas batalhas.' : 'Batalhas com o fundo original.'); renderizar(); return; }
     if ('pasta' in b.dataset) { APP && APP.abrirPastaTemas(); return; }
     if (b.dataset.iniciar) { await iniciar(b.dataset.iniciar); toast('Iniciado: ' + AUTOMACOES[secao].titulo); }
-    else if ('parar' in b.dataset) { parar(); toast('Parado.'); }
+    else if ('parar' in b.dataset) { const m = b.dataset.parar || null; parar(m); toast(m ? 'Parado: ' + ((AUTOMACOES[m] || {}).titulo || m) : 'Parado.'); }
     else if ('minas' in b.dataset) atualizarMinas();
     else if ('limparhist' in b.dataset) { if (b.dataset.conf) { historico = []; salvarHist(); toast('Histórico apagado.'); renderizar(); } else { b.dataset.conf = 1; b.textContent = 'Clique de novo para confirmar'; } }
     else if ('coletar' in b.dataset) { b.textContent = 'Coletando…'; coletarMinas(false); }

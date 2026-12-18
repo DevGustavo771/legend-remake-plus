@@ -30,6 +30,7 @@
 | **Campanha** | Varre a campanha escolhida com toda a energia. |
 | **Equipe de Natal** | Funciona com **1 a 4 contas no launcher** na mesma equipe do evento "Caça aos Presentes" (o resto pode ser gente de fora). A líder inicia no horário; em cada rodada cada conta descobre a própria cor pelo que as outras contas veem ou por eliminação (1 de cada cor) e vai direto ao presente dela. Faz quantas idas você configurar por dia (padrão: 2, as que dão prêmio). |
 | **Números de dano** | Crítico clássico da época do Flash (vermelho forte ou dourado), com o "Crítico" desenhado e a mancha de sangue. |
+| **Automações diferentes ao mesmo tempo** | Cada conta roda a sua: uma no Multiplayer, outras nos Arredores, outra nas Diárias. O "Parar" de cada aba para só aquela automação. |
 | **Configurações por conta** | Cada conta pode ter as suas: tipo de plano, mina elite, campanha, abertura da arena, chefão, contribuição da guilda… O que não for ajustado segue o padrão. |
 | **Tela dividida (F3)** | Todas as contas ao mesmo tempo, todas rodando e clicáveis. Com 4 contas fica 2×2, em quadrados iguais. |
 | **Status em arquivo** | Enquanto uma automação roda, o launcher grava o status de cada conta na pasta `status`, ao lado do `.exe` (`status-ao-vivo.txt` e um log por dia). |
