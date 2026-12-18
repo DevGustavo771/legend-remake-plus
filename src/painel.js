@@ -400,7 +400,7 @@
           placar(c).v = feitas;
           if (feitas >= meta) { status(c, `Natal: ${feitas} ida${feitas > 1 ? 's' : ''} feita${feitas > 1 ? 's' : ''} hoje ✔ (meta: ${meta})`); await dorme(5000); continue; }
           const eq = est.equipe, hr = est.horario || {};
-          if (!eq) { status(c, 'Natal: monte a equipe de 4 no jogo (aba Equipe do evento)'); await dorme(4000); continue; }
+          if (!eq) { status(c, 'Natal: monte a equipe no jogo (aba Equipe do evento)'); await dorme(4000); continue; }
           if (eq.lider !== eu) { status(c, 'Natal: na equipe — esperando o líder iniciar'); await dorme(3000); continue; }
           const precisa = est.jogadores || 4;
           if ((eq.membros || []).length < precisa) { status(c, `Natal: equipe com ${(eq.membros || []).length}/${precisa} — convide as outras contas`); await dorme(4000); continue; }
@@ -443,13 +443,22 @@
         for (const k of outras) {
           try { const mk = k.jogo.equipeNatal; const x = mk && mk.ida && (mk.ida.membros || []).find(y => y.id === eu); if (x && x.cor != null && mk.ida.rodada === ida.rodada) { cor = x.cor; break; } } catch (_) {}
         }
+        // sem outra conta do launcher para ver: por eliminação (o jogo diz "1 de cada cor" — a minha é a que sobra das 3 que eu vejo)
+        if (cor == null) {
+          const deles = (ida.membros || []).filter(x => x.id !== eu).map(x => x.cor);
+          if (deles.length === (ida.membros || []).length - 1 && deles.length && deles.every(x => x != null)) {
+            const todas = new Set([...Object.keys(est.cores || {}), ...(ida.presentes || []).map(x => String(x.cor))]);
+            for (const d of deles) todas.delete(String(d));
+            if (todas.size === 1) { const k = [...todas][0]; const pr = (ida.presentes || []).find(x => String(x.cor) === k); cor = pr ? pr.cor : (/^\d+$/.test(k) ? +k : k); }
+          }
+        }
         if (cor == null && !(meu && meu.pegou)) {
           NATAL.semCor++;
           // perto da equipe para os outros enxergarem a minha cor
           const lid = outras.find(k => k.id !== eu && k.jogo.cena && k.jogo.cena.proprio);
           const pp = lid && lid.jogo.cena.proprio.celula;
           if (pp && Math.hypot(pp[0] - p0.celula[0], pp[1] - p0.celula[1]) > 5 && agora - ultAndar > 4000) { ultAndar = agora; irCel(cn, pp); }
-          status(c, `Natal: rodada ${ida.rodada} — esperando outra conta ver a minha cor`); await dorme(700); continue;
+          status(c, `Natal: rodada ${ida.rodada} — esperando ver a cor dos companheiros`); await dorme(700); continue;
         }
         if (nat.coleta) { status(c, `Natal: rodada ${ida.rodada} — coletando o presente ${corNome(m, cor)}`); await dorme(500); continue; }
         // presente da minha cor: no que esta conta vê, senão no que as outras viram
@@ -485,7 +494,7 @@
   // Usa a busca automática do próprio jogo (botão de auto pesquisa) e vigia travamentos.
   async function loopArredores(c, ativo) {
     const j = c.jogo; const m = () => j.arqueologia || {};
-    let ultExpl = -1, ultMudou = Date.now(), ultPos = '', posParada = Date.now(), destravadas = 0;
+    let ultExpl = -1, ultMudou = Date.now(), ultPos = '', posParada = Date.now(), destravadas = 0, avisouModo = false;
     while (ativo()) {
       try {
         const cn = cena(j);
@@ -502,7 +511,17 @@
         if (!arq) { status(c, 'Exploração indisponível (nível < 15?)'); return; }
         const total = (m().comprados | 0) + (arq._max | 0);
         const feitos = m().explorados | 0;
-        if (total - feitos <= 0) { arq.pararAuto(); status(c, `Exploração concluída (${feitos}/${total})`); placar(c).v = feitos; await j.entrarCastelo(); return; }
+        if (total - feitos <= 0) {
+          arq.pararAuto(); status(c, `Exploração concluída (${feitos}/${total})`); placar(c).v = feitos;
+          if (cc(c, 'arredoresMobs') && mobsFaltam(c) > 0) await cacarMobs(c, ativo);
+          await j.entrarCastelo(); return;
+        }
+        // arqueologia (0) ou astrolábio (1): troca pelo botão do próprio jogo antes de procurar
+        const querModo = { arqueologia: 0, astrolabio: 1 }[cc(c, 'arredoresModo')];
+        if (querModo != null && (m().outerBtnState | 0) !== querModo && !arq._coletando) {
+          if (querModo === 1 && !arq._astronomiaAberta) { if (!avisouModo) { avisouModo = true; toast(c.nome + ': astrolábio ainda não liberado nesta conta — usando arqueologia'); } }
+          else { arq.pararAuto(); arq._modo(querModo); await dorme(800); }
+        }
         placar(c).v = feitos;
         if (!arq._auto && !arq._emColeta) arq._procurar();
         // vigia de travamento
@@ -517,7 +536,7 @@
           await dorme(4000); ultMudou = Date.now();
           continue;
         }
-        status(c, `Explorando ${feitos}/${total}` + (destravadas ? ` · ${destravadas} destravada(s)` : ''));
+        status(c, `Explorando ${feitos}/${total} · ${(m().outerBtnState | 0) === 1 ? 'astrolábio' : 'arqueologia'}` + (destravadas ? ` · ${destravadas} destravada(s)` : ''));
         await dorme(3000);
       } catch (e) { status(c, 'Erro: ' + e.message); await dorme(5000); }
     }
@@ -526,13 +545,82 @@
   }
 
 
+  // ---------- Monstros dos Arredores (10 por dia: 5 normais, 3 elite, 1 chefão; sem chefão, completa com quaisquer) ----------
+  // Tipo pelo MapPhysicsTempInfo.Property1: 1 normal · 2 elite · 3 chefão (4–6 = eventos/Eremitério: ignorados).
+  // Ataque = o mesmo do "Atacar?" do jogo (enviarAtaque na posição do monstro), depois de andar até ele.
+  const chaveMobs = c => 'lrMobs_' + idDe(c) + '_' + diaJogo();
+  function mobsHoje(c) { try { return Object.assign({ n: 0, e: 0, b: 0 }, JSON.parse(localStorage.getItem(chaveMobs(c)) || '{}')); } catch (_) { return { n: 0, e: 0, b: 0 }; } }
+  function somarMob(c, k) { const o = mobsHoje(c); o[k] = (o[k] | 0) + 1; try { localStorage.setItem(chaveMobs(c), JSON.stringify(o)); } catch (_) {} }
+  function contagemMobs(c, cz) {
+    const o = mobsHoje(c), ch = cz && cz.chefes || {};
+    const n = Math.max(o.n, ch.count1 | 0), e = Math.max(o.e, ch.count2 | 0), b = Math.max(o.b, ch.count3 | 0);
+    return { n, e, b, total: Math.max(n + e + b, o.n + o.e + o.b) };
+  }
+  function mobsFaltam(c) { const meta = Math.max(0, +cc(c, 'arredoresMobsMeta') || 10); const k = contagemMobs(c, c.jogo && c.jogo.cena && c.jogo.cena.chefes ? c.jogo.cena : null); return meta - k.total; }
+  const classeMob = v => { const t = v && v.dado && v.dado.tempInfo; const p = t ? +t.Property1 : 0; return p === 1 ? 'n' : p === 2 ? 'e' : p === 3 ? 'b' : null; };
+  async function cacarMobs(c, ativo) {
+    const j = c.jogo; const meta = Math.max(0, +cc(c, 'arredoresMobsMeta') || 10);
+    const ruins = new Set(); let derrotas = 0, passeios = 0;
+    while (ativo()) {
+      if (cena(j) === 'batalha') { await esperaCena(j, 'cidade', 300000); await dorme(1500); continue; }
+      if (cena(j) !== 'cidade') { await j.entrarCidadeExterna(); const t0 = Date.now(); while (Date.now() - t0 < 20000 && !(j.cena.carregado && j.cena.proprio)) await dorme(500); continue; }
+      const cz = j.cena; const eu = cz.proprio; if (!eu || !cz.carregado) { await dorme(800); continue; }
+      const k = contagemMobs(c, cz);
+      if (k.total >= meta) { status(c, `Monstros do dia: ${k.total}/${meta} ✔ (${k.n} normais · ${k.e} elite · ${k.b} chefão)`); return true; }
+      // o que ainda falta: chefão (1) → elite (3) → normais (5) → qualquer um até a meta
+      const nv = j.jogador.nivel | 0;
+      const vivos = [...cz.monstros.entries()].filter(([key, v]) => !v.destroyed && classeMob(v) && !ruins.has(key) && ((v.dado.info.state | 0) === 1) && (+(v.dado.tempInfo && v.dado.tempInfo.Grades) || 0) <= nv + 5);
+      const dist = v => Math.hypot(v.dado.x - eu.lx, v.dado.y - eu.ly);
+      const de = cl => vivos.filter(([, v]) => classeMob(v) === cl).sort((a, b) => dist(a[1]) - dist(b[1]))[0];
+      const falta = { b: k.b < 1, e: k.e < 3, n: k.n < 5 };
+      let alvo = (falta.b && de('b')) || (falta.e && de('e')) || (falta.n && de('n'));
+      if (!alvo && !falta.e && !falta.n) alvo = [de('n'), de('e')].filter(Boolean).sort((a, b) => dist(a[1]) - dist(b[1]))[0];   // extras
+      if (!alvo && (falta.e || falta.n) && passeios >= 8) alvo = [de('n'), de('e')].filter(Boolean).sort((a, b) => dist(a[1]) - dist(b[1]))[0];
+      if (!alvo) {
+        // chefão conhecido no mapa? vai até lá; senão passeia para carregar outra área
+        const boss = falta.b && (cz.chefes.bosslist || [])[0];
+        if (++passeios > 16) { status(c, `Monstros: só ${k.total}/${meta} — não achou mais monstros no mapa`); return false; }
+        const ang = Math.random() * Math.PI * 2;
+        const pt = boss ? { x: boss.x * 20, y: boss.y * 20 + 40, ponto: true } : { x: eu.lx + Math.cos(ang) * 900, y: eu.ly + Math.sin(ang) * 900, ponto: true };
+        status(c, `Monstros ${k.total}/${meta}: procurando ${falta.b && boss ? 'o chefão' : 'monstros'}…`);
+        cz.iniciarMovimento(pt); await esperarParar(cz, 20000); continue;
+      }
+      const [key, v] = alvo; const cl = classeMob(v); const nome = v.dado.tempInfo ? v.dado.tempInfo.MapPhysicsTempName : 'monstro';
+      status(c, `Monstros ${k.total}/${meta}: indo até ${nome}`);
+      cz.iniciarMovimento({ x: v.dado.x, y: v.dado.y + 40, ponto: true });
+      await esperarParar(cz, 30000);
+      if (cena(j) !== 'cidade') continue;
+      if (Math.hypot(v.dado.x - cz.proprio.lx, v.dado.y + 40 - cz.proprio.ly) > 140) { ruins.add(key); continue; }   // não chegou (caminho bloqueado)
+      const antes = contagemMobs(c, cz);
+      status(c, `Monstros ${k.total}/${meta}: atacando ${nome}`);
+      cz.enviarAtaque(v.dado.info.posX, v.dado.info.posY);
+      if (!await esperaCena(j, 'batalha', 8000)) { ruins.add(key); continue; }
+      await esperaCena(j, 'cidade', 300000); await dorme(2000);
+      const cz2 = j.cena; try { cz2._pedirChefes(); } catch (_) {} await dorme(1500);
+      const depois = contagemMobs(c, cz2), v2 = cz2.monstros && cz2.monstros.get(key);
+      const venceu = (depois.n + depois.e + depois.b) > (antes.n + antes.e + antes.b) || !v2 || v2.destroyed || (v2.dado.info.state | 0) !== 1;
+      if (venceu) { somarMob(c, cl); passeios = 0; }
+      else { ruins.add(key); if (++derrotas >= 3) { status(c, `Monstros: perdeu ${derrotas} lutas — parando (${contagemMobs(c, cz2).total}/${meta})`); return false; } }
+    }
+    return false;
+  }
+  async function esperarParar(cz, ms) {
+    const t0 = Date.now(); let ult = '', desde = Date.now();
+    while (Date.now() - t0 < ms) {
+      if (!cz.proprio || cz.raiz.destroyed || cz.jogo.cena !== cz) return;
+      const p = Math.round(cz.proprio.lx) + ',' + Math.round(cz.proprio.ly);
+      if (p !== ult) { ult = p; desde = Date.now(); } else if (Date.now() - desde > 1500) return;
+      await dorme(300);
+    }
+  }
+
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2 },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10 },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas']);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta']);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -620,6 +708,19 @@
     const r = c.__lrRot || (c.__lrRot = { i: 0, ult: 0, pet });
     if (r.pet !== pet) { r.pet = pet; r.i = 0; }              // virou pet (ou voltou): começa a outra sequência do início
     if (!c.liberada || Date.now() - r.ult < 1200 || !minhaVez(c.hud)) return;
+    // Despertar cheio (3000) e ainda no personagem: primeiro as teclas de "antes do despertar" (ex.: 4), depois desperta → vira pet
+    const heroi = c.modelo && c.modelo.selfHero;
+    if (!pet && heroi && (+heroi.awaken || 0) >= 3000 && !heroi.transformado && typeof c.clicarDespertar === 'function') {
+      const antes = teclasDe(cc(j.jogador.id, 'chefeAntesDespertar'));
+      r.antes = r.antes || 0;
+      while (r.antes < antes.length) {
+        const it = itemDaTecla(c.hud, antes[r.antes++]);
+        if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); console.info('[painelLR] chefão: antes do despertar', antes[r.antes - 1]); return; }
+      }
+      if (c.clicarDespertar()) { r.ult = Date.now(); r.antes = 0; console.info('[painelLR] chefão: despertou', j.jogador.apelido); }
+      return;
+    }
+    if (pet) r.antes = 0;
     for (let n = 0; n < seq.length; n++) {                     // próxima tecla pronta da sequência (pula as em recarga)
       const idx = (r.i + n) % seq.length; const it = itemDaTecla(c.hud, seq[idx]);
       if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); r.i = (idx + 1) % seq.length; return; }
@@ -910,7 +1011,7 @@
           if (r.modo && r.modo !== 'pvp' && estado.token === r.token && estado.modo === r.modo) {
             const c = { id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f };
             const ativo = () => estado.token === r.token;
-            const fn = { chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal }[r.modo];
+            const fn = { chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer }[r.modo];
             if (fn) setTimeout(() => fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message)), 5000);
           }
         }
@@ -1083,6 +1184,143 @@
   const tarefaFeita = (j, tipo) => { const t = tarefaDiaria(j, tipo); return t ? !!t.isComplete : null; };
   // temGuilda virou propriedade na versão empacotada (antes era função)
   const temGuilda = j => { const g = j.guilda; if (g) { const t = g.temGuilda; if (typeof t === 'function') { try { return !!t.call(g); } catch (_) {} } else if (t != null) return !!t; } return (j.jogador && j.jogador.consortiaId | 0) > 0; };
+  // ---------- Multiplayer (Portal dos Heróis) — missão diária TaskType 5 ----------
+  // Sala PvE (tipo 0) → escolherMasmorra → iniciar. Dentro do mapa usa o "auto-dirigir" do próprio jogo
+  // (anda até o próximo monstro, passa portais e pega baús); se o servidor não liberar o botão, clica nos alvos
+  // pela mesma regra do jogo (_alvo). Lutas ficam no Auto (intervalo das lutas).
+  const MAPAS_MULTI = [
+    [9000, 'Floresta Infernal', 20], [9001, 'Ilha de Theron', 25], [9002, 'Tumba das Trevas', 30], [9003, 'Terra Sanguinária', 35],
+    [9004, 'Porta do Abismo', 40], [9005, 'Deserto do Julgamento', 45], [9006, 'Heranças da Morte', 50], [9007, 'Toca dos Dragões', 55],
+    [9008, 'Tribo dos Lunos', 60], [9009, 'Santuário do Demônio', 65], [9010, 'Reino da Transmigração', 70], [9011, 'Campo de Batalha Mítico', 70],
+    [9012, 'Nirvana de Deus', 80], [9013, 'Floresta Elemental', 80], [9014, 'Pântano da Praga', 80], [9015, 'Caverna do Ouro Negro', 80], [9016, 'Submundo dos Espíritos', 80],
+    [9104, 'Porta do Abismo (Pesadelo)', 40], [9105, 'Deserto do Julgamento (Pesadelo)', 45], [9106, 'Heranças da Morte (Pesadelo)', 50], [9107, 'Ninho do Tarrasque (Pesadelo)', 55],
+    [9108, 'Tribo dos Lunos (Pesadelo)', 60], [9109, 'Santuário do Demônio (Pesadelo)', 65], [9110, 'Reino da Transmigração (Pesadelo)', 70], [9111, 'Campo de Batalha Mítico (Pesadelo)', 70],
+    [9112, 'Nirvana Divina (Pesadelo)', 80], [9113, 'Floresta Elemental (Pesadelo)', 80], [9116, 'Submundo dos Espíritos (Pesadelo)', 80], [9218, 'Pântano da Praga (Pesadelo)', 80],
+    [9209, 'Santuário do Demônio (Inferno)', 80], [9210, 'Reino da Transmigração (Inferno)', 80], [9211, 'Campo de Batalha Mítico (Inferno)', 80],
+    [9212, 'Nirvana Divino (Inferno)', 80], [9213, 'Floresta Elemental (Inferno)', 80], [9216, 'Submundo dos Espíritos (Inferno)', 80],
+  ];
+  // mapas multiplayer que o jogo carregou (pega os novos sozinho): Types 0, SonTypes 0, Capacity > 1, fora da campanha comum
+  const mapasExtras = new Map();
+  function lerMapasDoJogo(j) {
+    try {
+      const cs = j.salas && j.salas.campanhas; if (!cs || !cs.porId) return;
+      const fixos = new Set(MAPAS_MULTI.map(x => x[0]));
+      for (const t of cs.porId.values()) {
+        const id = +t.CampaignId;
+        if ((+t.Types || 0) === 0 && (+t.SonTypes || 0) === 0 && (+t.Capacity || 0) > 1 && !fixos.has(id) && id >= 9000 && id < 10000) mapasExtras.set(id, [id, String(t.CampaignName || id) + ((+t.DifficultyGrade || 1) === 2 ? ' (Pesadelo)' : (+t.DifficultyGrade || 1) === 3 ? ' (Inferno)' : ''), +t.MinLevel || 0]);
+      }
+    } catch (_) {}
+  }
+  const listaMapasMulti = () => [...MAPAS_MULTI, ...[...mapasExtras.values()].sort((a, b) => a[0] - b[0]).map(x => [x[0], x[1] + ' · novo', x[2]])];
+  function mapaMulti(j, escolha) {
+    lerMapasDoJogo(j);
+    const cs = j.salas && j.salas.campanhas; const nv = j.jogador.nivel | 0;
+    const tpl = id => { const t = cs && cs.template ? cs.template(id) : null; return t && (+t.Types || 0) === 0 && (+t.SonTypes || 0) === 0 && (+t.Capacity || 0) > 1 ? t : null; };
+    if (escolha && escolha !== 'auto') { const t = tpl(+escolha); if (!t) throw new Error('mapa multiplayer ' + escolha + ' não existe neste servidor'); if ((+t.MinLevel || 0) > nv) throw new Error(t.CampaignName + ' pede nível ' + t.MinLevel); return t; }
+    // automático: o mais fácil liberado no seu nível (menor poder recomendado) — a missão só pede passar 1 vez
+    const l = listaMapasMulti().map(([id]) => tpl(id)).filter(t => t && (+t.MinLevel || 0) <= nv);
+    l.sort((a, b) => (+a.NeedFightPower || 0) - (+b.NeedFightPower || 0));
+    if (!l.length) throw new Error('nenhum mapa multiplayer liberado no seu nível');
+    return l[0];
+  }
+  async function etapaMultiplayer(c, ativo, chaveMapa = 'multiMapa', repetir = false) {
+    let j = c.jogo; const sl = j.salas;
+    if (!repetir && tarefaFeita(j, 5)) throw new JaFeito();
+    if ((sl.multiCopyMaxCount | 0) > 0 && (sl.multiCopyCount | 0) <= 0) throw new Error('sem entradas de multiplayer hoje');
+    const tpl = mapaMulti(j, cc(j.jogador.id, chaveMapa)); const id = +tpl.CampaignId;
+    const fim = Date.now() + 25 * 60000;
+    // dentro da campanha o jogo usa o id do MAPA (ex.: 2091, 2092), não o da campanha (9000)
+    const campDoMapa = cz => { try { const t = sl.campanhas.templateDoMapa(cz.mapaId, j.dados); return t ? +t.CampaignId : 0; } catch (_) { return 0; } };
+    let falhasSala = 0, ultAlvo = null, ultVisita = 0, ultMapa = 0, iniciei = false, entrou = false, terminou = false, cartaPedida = false, semAlvoDesde = 0;
+    while (ativo() && Date.now() < fim) {
+      const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
+      const cn = cena(j);
+      if (cn === 'batalha') { status(c, 'Multiplayer: em combate'); await esperaCena(j, ['campanha', 'castelo', 'ceu', 'sala'], 300000); continue; }
+      if (cn === 'campanha') {
+        const cz = j.cena;
+        // espera o mapa terminar de carregar antes de qualquer coisa (mandar comando no meio da carga trava o personagem)
+        if (!cz.carregado || cz.transferindo || !cz.proprio) { status(c, 'Multiplayer: carregando o mapa…'); await dorme(1000); continue; }
+        if (!entrou) {
+          // só sai se tiver CERTEZA de que é outra campanha (id conhecido e diferente); na dúvida, segue
+          const daSala = sl.sala && (sl.sala.campaignId | 0), doMapa = campDoMapa(cz);
+          if (daSala !== id && doMapa && doMapa !== id) { status(c, 'Multiplayer: saindo de outra campanha'); try { sl.sairCampanha(); } catch (_) {} await dorme(4000); await irCastelo(j); continue; }
+        }
+        entrou = true;
+        // fim: baú de cartas do último chefão — escolhe a 1ª carta (grátis) pelo clique do próprio jogo; ele fecha e volta à sala
+        const bau = j._bauCampanha && j._bauCampanha.frame;
+        if (bau && !bau.destroyed) {
+          terminou = true;
+          if (!cartaPedida && bau._itens && bau._itens.length && bau._itens[0].buttonMode) { cartaPedida = true; try { bau._clique(bau._itens[0]); } catch (_) {} }
+          status(c, 'Multiplayer: último chefão derrotado — pegando o baú'); await dorme(1500); continue;
+        }
+        const ad = cz._autoDirigir; const eu = cz.proprio;
+        if (!ad || !eu || !cz.carregado || cz.transferindo) { await dorme(1000); continue; }
+        const chefes = (cz.nos || []).filter(x => x.tipo === 41);
+        if (chefes.length && chefes.every(x => x.state === 8)) { terminou = true; status(c, 'Multiplayer: chefão final derrotado'); await dorme(1500); continue; }
+        if (ad.botao && ad.botao.visible && ad.st.feat === 1) {
+          // se um dia o servidor liberar o auto-dirigir, usa o botão do próprio jogo
+          if ((ad.st.on !== 1 || ad.pausa) && Date.now() - ultVisita > 4000) { ad._clique(); ultVisita = Date.now(); }
+          status(c, 'Multiplayer: ' + tpl.CampaignName + ' — auto-dirigir do jogo'); await dorme(1500); continue;
+        }
+        // auto-dirigir desligado no servidor: mesma escolha de alvo do jogo (monstros → portal aberto → chefão), clicando nós
+        // onde cheguei neste mapa: o jogo usa isso para saber qual portal é a SAÍDA (só grava quando o auto-dirigir dele roda)
+        if (ultMapa !== (cz.mapaId | 0) && eu.pronto !== false) { const viuChegar = ultMapa || iniciei; ultMapa = cz.mapaId | 0; if (viuChegar) ad._nascer = { mapa: ultMapa, x: eu.x, y: eu.y }; }
+        const vivo = eu.estado !== 1 && eu.estado !== 3;
+        if (vivo && eu.parado && !ad._ocupado()) {
+          let alvo = ad._alvo();
+          if (!alvo) {
+            // dois portais abertos e sem saber de onde vim: a entrada é o de número menor ("…01"); vai no outro mais perto
+            const portais = (cz.nos || []).filter(x => [62, 63, 171].includes(x.tipo) && x.state === 1).sort((a, b) => b.id - a.id);
+            if (portais.length > 1) { const sem = portais.slice(0, -1); sem.sort((a, b) => Math.hypot(eu.x - a.x, eu.y - a.y) - Math.hypot(eu.x - b.x, eu.y - b.y)); alvo = sem[0]; }
+          }
+          if (!alvo) { if (!semAlvoDesde) semAlvoDesde = Date.now(); status(c, 'Multiplayer: esperando (sem alvo no mapa ' + cz.mapaId + ')'); }
+          else {
+            semAlvoDesde = 0;
+            const repetido = alvo === ultAlvo && Date.now() - ultVisita < (cz.noSelecionado === alvo && cz._noNoAlcance() ? 10000 : 3000);
+            if (!repetido) { ultAlvo = alvo; ultVisita = Date.now(); cz.visitarNo(alvo); }
+            const tipo = [62, 63, 171].includes(alvo.tipo) ? 'portal' : alvo.tipo === 41 ? 'chefão' : 'monstro';
+            status(c, `Multiplayer: ${tpl.CampaignName} · mapa ${cz.mapaId} — indo ao ${tipo}`);
+          }
+        }
+        await dorme(1200); continue;
+      }
+      if (terminou || (entrou && cn !== 'campanha')) {
+        // voltou para a sala depois do baú (ou foi tirado do mapa)
+        await dorme(1500); try { if (cena(j) === 'sala') { sl.sair(); await dorme(1500); } } catch (_) {} await irCastelo(j);
+        if (terminou) { if (!repetir) placar(c).v++; status(c, 'Multiplayer: concluído ✔'); return; }
+        throw new Error('saiu do mapa antes do chefão final');
+      }
+      if (cn === 'sala' && sl.sala && sl.sala.roomType === 0) {
+        if ((sl.sala.campaignId | 0) !== id) { status(c, 'Multiplayer: escolhendo ' + tpl.CampaignName); sl.escolherMasmorra(sl.sala.id, +tpl.DungeonId | 0, id); await dorme(2000); continue; }
+        status(c, 'Multiplayer: iniciando ' + tpl.CampaignName);
+        sl.iniciar(id, false); iniciei = true;
+        if (await esperaCena(j, 'campanha', 30000)) { await dorme(3000); continue; }
+        { if (++falhasSala >= 3) { await irCastelo(j); throw new Error('o servidor não iniciou o mapa (sem entradas ou poder baixo?)'); } await dorme(3000); }
+        continue;
+      }
+      if (cn === 'sala') { try { sl.sair(); } catch (_) {} await dorme(2000); continue; }
+      if (cn !== 'castelo') { status(c, 'Multiplayer: voltando ao castelo'); await irCastelo(j); await dorme(2000); if (cena(j) !== 'castelo') { await dorme(3000); continue; } }
+      status(c, 'Multiplayer: criando sala');
+      sl.pedirLista(0); await dorme(800); sl.criarSala(0);
+      if (!await esperaCena(j, 'sala', 15000)) { if (++falhasSala >= 3) throw new Error('não conseguiu criar a sala do Portal dos Heróis'); await dorme(4000); }
+      await dorme(1500);
+    }
+    if (Date.now() >= fim) { try { if (cena(j) === 'campanha') sl.sairCampanha(); } catch (_) {} await dorme(2000); await irCastelo(j); throw new Error('passou de 25 min sem concluir'); }
+  }
+  async function loopMultiplayer(c, ativo) {
+    let feitas = 0;
+    while (ativo()) {
+      const j = c.jogo = (await pegarJogo(c.frame).catch(() => null)) || c.jogo;
+      const meta = Math.max(0, +cc(c, 'multiVezes') || 0), sl = j.salas;
+      if (meta && feitas >= meta) { status(c, `Multiplayer: ${feitas} mapa(s) feito(s) ✔`); return; }
+      if (!sl) { await dorme(3000); continue; }
+      if ((sl.multiCopyMaxCount | 0) > 0 && (sl.multiCopyCount | 0) <= 0) { status(c, `Multiplayer: sem entradas hoje (${feitas} feito(s) agora)`); return; }
+      try { await etapaMultiplayer(c, ativo, 'multiRepetirMapa', true); feitas++; placar(c).v = feitas; }
+      catch (e) { status(c, 'Multiplayer: ' + (e.message || e)); return; }
+      await dorme(3000);
+    }
+    status(c, 'Parado');
+  }
   // Labirinto e Abismo: varredura (sweepType 2) até o último andar + acelerar (payType 2 = vinculados)
   async function etapaTorre(c, indice) {
     const j = c.jogo; const mop = await modMopup(j, c.frame);
@@ -1188,7 +1426,7 @@
     // [rótulo, chave do registro diário (null = sempre checar), disponível?, execução]
     const etapas = [
       ['Bar da Fantasia', 'bar', () => true, etapaBar, [46]],
-      ['Arredores', null, () => { const m = j.arqueologia || {}; return (j.jogador.nivel | 0) >= 15 && ((m.comprados | 0) + 30 - (m.explorados | 0)) > 0; }, loopArredores],
+      ['Arredores', null, () => { const m = j.arqueologia || {}; return (j.jogador.nivel | 0) >= 15 && (((m.comprados | 0) + 30 - (m.explorados | 0)) > 0 || (cc(j.jogador.id, 'arredoresMobs') && mobsFaltam(c) > 0)); }, loopArredores],
       ['Campanha (energia)', null, () => (j.jogador.fadiga | 0) >= 20 || j.mopup.isMopup, loopCampanha],
       ['Missões de recompensa', 'recompensa', () => true, etapaRecompensa, [24]],
       ['Missões de ciclo', 'ciclo', () => true, etapaCiclo, [56]],
@@ -1196,6 +1434,7 @@
       ['Abismo', 'abismo', () => !!j.torre && (j.torre.info(1).maxIndex | 0) > 0, c2 => etapaTorre(c2, 1)],
       ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => temGuilda(j), etapaGuilda, [12, 59]],
       ['Campanha da guilda', 'campGuilda', () => temGuilda(j), etapaCampanhaGuilda],
+      ['Multiplayer (Portal dos Heróis)', 'multi', () => (j.jogador.nivel | 0) >= 20 && !!j.salas, etapaMultiplayer, [5]],
       ['Caminho da Glória', 'gloria', () => !!j._caminhoGloria, etapaGloria, [19]],
       ['Planos: 1 julgamento (missão diária)', 'planos', () => !!j.planos, etapaPlanos, [42]],
       ['Fazenda (colher)', 'fazenda', () => !!j.fazenda, etapaFazenda],
@@ -1389,7 +1628,7 @@
     async function pisarEm(c) { return passo(c.x, c.y, true); }
 
     // Explora até achar um evento dos tipos pedidos; evita julgamentos.
-    let julgamentosLutados = 0;
+    let julgamentosLutados = 0; const varridos = new Map();
     async function explorarAte(tipos, limiteEnergia = 300, preferir = null, opcoes = {}) {
       const e0 = pm.energyLeft;
       for (let iter = 0; iter < 200; iter++) {
@@ -1398,7 +1637,7 @@
         const alvo = grade().find(c => tipos.includes(tipoEv(c)));
         let { dist, pai } = bfs();
         // tesouros visíveis: coleta todos (pode abrir batalha — prêmio especial — normal)
-        const tesouro = !opcoes.semTesouros && !tipos.includes(P.EV.MINA) && grade().filter(c => ALVOS_EXTRAS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId))
+        const tesouro = !opcoes.semTesouros && (opcoes.comTesouros || !tipos.includes(P.EV.MINA)) && grade().filter(c => ALVOS_EXTRAS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId))
           .map(c => ({ c, d: Math.min(...vizinhos(c.x, c.y).map(([a, b]) => dist.get(a + ',' + b) ?? 1e9), dist.get(c.x + ',' + c.y) ?? 1e9) }))
           .filter(o => o.d < 1e9).sort((a, b) => a.d - b.d)[0];
         if (tesouro) {
@@ -1407,6 +1646,13 @@
           await pisarEm(tesouro.c); if (cena() === 'batalha') await depoisDaLuta();
           if (opcoes.parar && opcoes.parar()) return null;
           continue;
+        }
+        if (alvo && opcoes.varrer) {
+          // sala do olho: antes de ir à mina, descobre os quadrados escondidos (podem ter baús)
+          const [Wv, Hv] = tamanho(); let fr = null;
+          for (const [k, d] of dist) { if (d === 0) continue; const [x, y] = k.split(',').map(Number);
+            if (vizinhos(x, y).some(([nx, ny]) => nx >= 0 && ny >= 0 && nx < Wv && ny < Hv && !celula(nx, ny)) && (!fr || d < fr.d)) fr = { d, x, y }; }
+          if (fr && (varridos.get(W().layerId) || 0) < 12) { varridos.set(W().layerId, (varridos.get(W().layerId) || 0) + 1); await passo(fr.x, fr.y); continue; }
         }
         if (alvo) {
           // chegar num vizinho livre do alvo e pisar nele
@@ -1468,6 +1714,14 @@
     }
     const abrirPlanoMedio = () => abrirPlano('medio');
 
+    // sala do olho: varre e coleta os baús (prata, tesouros perdidos…) e só então devolve a mina
+    async function minaDaSalaDoOlho() {
+      const mina = await explorarAte([P.EV.MINA], 120, null, { comTesouros: true, varrer: true });
+      // um último olhar: baú que apareceu no caminho
+      const resta = grade().filter(c => TESOUROS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId));
+      if (resta.length) return explorarAte([P.EV.MINA], 60, null, { comTesouros: true });
+      return mina;
+    }
     // Fase 1: piso 1 → olho → mina. Devolve 'elite' | 'comum'.
     async function piso1(plano, ocuparSempre = false) {
       const base = plano.planesId * 100;
@@ -1477,8 +1731,8 @@
       log('olho em', olho.x, olho.y); await pisar(olho);
       for (let i = 0; i < 20 && W().layerId !== base + 3; i++) await dorme(300);
       await dorme(1200);
-      // a sala do olho (3×3) esconde a mina atrás dos tesouros: explora até ela aparecer
-      const mina = grade().find(c => tipoEv(c) === P.EV.MINA) || await explorarAte([P.EV.MINA], 60);
+      // a sala do olho (3×3): coleta todos os baús primeiro, depois vai à mina
+      const mina = await minaDaSalaDoOlho();
       const elite = MINA_ELITE.test(nomeEv(mina));
       log('mina', nomeEv(mina));
       if (elite || ocuparSempre) { await pisarEm(mina); await dorme(1500); }
@@ -1543,7 +1797,7 @@
       const o = await explorarAte([8]); log('olho em', o.x, o.y); await pisarEm(o);
       for (let i = 0; i < 20 && W().layerId !== baseOlho; i++) await dorme(300);
       await dorme(1200);
-      const mina = grade().find(c => tipoEv(c) === P.EV.MINA) || await explorarAte([P.EV.MINA], 60);
+      const mina = await minaDaSalaDoOlho();
       log('mina do olho:', nomeEv(mina));
       const { dist, pai } = bfs(); const viz = vizinhos(mina.x, mina.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k))[0];
       await pisarEm(mina); await dorme(1500);
@@ -1639,7 +1893,7 @@
     const ativo = () => estado.token === token;
     for (const c of lista) {
       placar(c);
-      const fn = { pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal }[modo];
+      const fn = { pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer }[modo];
       fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message));
     }
     desenhar();
@@ -1667,6 +1921,7 @@
     arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
+    multi: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5M10 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5"/>',
     planos: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5" opacity=".5"/>',
     minas: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
     visual: '<circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
@@ -1683,15 +1938,16 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
-    diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
+    diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
     pvp: { titulo: 'Arena / Coliseu automático', desc: 'Cria a sala, entra na fila, luta e repete. O servidor decide Coliseu (09–11 · 21–23) ou Arena (11–13 · 19–21). Para sozinho sem entradas.', modo: 'pvp' },
     chefao: { titulo: 'Chefão Global', desc: 'Pode iniciar antes do horário: espera abrir, entra na hora, luta no Auto (o jogo reentra sozinho a cada morte) e volta ao castelo quando o chefão fecha.', modo: 'chefao' },
-    arredores: { titulo: 'Exploração dos Arredores', desc: 'Usa a busca automática do jogo, destrava o personagem quando prende e volta ao castelo no fim.', modo: 'arredores' },
+    arredores: { titulo: 'Exploração dos Arredores', desc: 'Explora com arqueologia ou astrolábio (escolha abaixo) usando a busca automática do jogo, destrava o personagem quando prende e, no fim, caça os monstros do dia (5 normais, 3 elite, 1 chefão — completa até a meta). Volta ao castelo no fim.', modo: 'arredores' },
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
-    natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Para 4 contas suas no launcher, na mesma equipe do evento. O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelo que as outras 3 veem e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
+    natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Funciona com 1 a 4 contas suas no launcher na mesma equipe (o resto pode ser gente de fora). O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelas outras contas do launcher ou por eliminação (1 de cada cor) e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
+    multi: { titulo: 'Multiplayer (Portal dos Heróis)', desc: 'Faz o mapa multiplayer escolhido abaixo do começo ao fim (monstros, portais, chefão final e baú) e repete até acabarem as entradas do dia ou chegar no número de vezes escolhido. Mapas novos que o jogo adicionar aparecem na lista sozinhos.', modo: 'multi' },
     planos: { titulo: 'Bot de Planos', desc: 'Abre o plano do tipo escolhido abaixo, garante a mina do 1º piso (Elite, se marcado — senão exclui e abre outro), pega as chaves de ouro no transmissor secundário, sobe pelos pisos e ocupa a mina de cada olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
   };
 
@@ -1921,7 +2177,7 @@
   function blocoContas() {
     const lista = [...estado.placar.values()];
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', diarias: '' }[estado.ultimoModo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '' }[estado.ultimoModo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -2097,11 +2353,36 @@
     return `<div class="rot">Taxa de vitória</div>${resumo || '<div class="vazio">Nenhuma luta registrada ainda — o histórico começa na próxima Arena/Coliseu.</div>'}
       ${ult ? `<div class="rot">Últimas lutas</div>${ult}<div class="linha" style="margin-top:8px"><button class="btn sec" data-limparhist>Apagar histórico</button></div>` : ''}`;
   }
+  function blocoDiarias() {
+    const v = String(vc('multiMapa') || 'auto');
+    const op = (val, t) => `<option value="${val}" ${v === String(val) ? 'selected' : ''}>${esc(t)}</option>`;
+    return barraConta() + `<div class="card"><h3>Multiplayer (Portal dos Heróis)</h3>
+      <div class="campo"><div>Mapa${marca('multiMapa')}<br><small style="color:var(--mut)">a missão diária pede passar 1 vez; o automático pega o mais fácil liberado no seu nível</small></div><select data-c="multiMapa">${op('auto', 'Automático (mais fácil)')}${MAPAS_MULTI.map(([id, n, nv]) => op(id, n + ' · nv ' + nv + '+')).join('')}</select></div>
+      <p style="margin:6px 0 0"><small>Entra sozinho, anda até cada monstro na ordem do jogo, luta no Auto, passa os portais, derrota o chefão final, pega o baú e volta ao castelo.</small></p></div>`;
+  }
+  function blocoMulti() {
+    try { for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && j.salas) { lerMapasDoJogo(j); break; } } } catch (_) {}
+    const v = String(vc('multiRepetirMapa') || 'auto');
+    const op = (val, t) => `<option value="${val}" ${v === String(val) ? 'selected' : ''}>${esc(t)}</option>`;
+    return barraConta() + `<div class="card"><h3>O que fazer</h3>
+      <div class="campo"><div>Mapa${marca('multiRepetirMapa')}<br><small style="color:var(--mut)">escolha o mapa do drop que você quer; mapas novos aparecem marcados como "novo"</small></div><select data-c="multiRepetirMapa">${op('auto', 'Automático (mais fácil)')}${listaMapasMulti().map(([id, n, nv]) => op(id, n + ' · nv ' + nv + '+')).join('')}</select></div>
+      <div class="campo"><div>Quantas vezes${marca('multiVezes')}<br><small style="color:var(--mut)">0 = até acabarem as entradas do dia</small></div><input data-c="multiVezes" type="number" min="0" max="50" value="${+vc('multiVezes') || 0}" style="width:80px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>
+      <p style="margin:6px 0 0"><small>Cada mapa gasta 1 entrada. A missão diária (Diárias) usa o mapa configurado lá; este botão é separado.</small></p></div>`;
+  }
+  function blocoArredores() {
+    const v = String(vc('arredoresModo') || 'jogo');
+    const op = (val, t) => `<option value="${val}" ${v === val ? 'selected' : ''}>${t}</option>`;
+    return barraConta() + `<div class="card"><h3>Exploração</h3>
+      <div class="campo"><div>Usar${marca('arredoresModo')}<br><small style="color:var(--mut)">o astrolábio só aparece depois de liberado na conta</small></div><select data-c="arredoresModo">${op('jogo', 'O que estiver no jogo')}${op('arqueologia', 'Arqueologia')}${op('astrolabio', 'Astrolábio')}</select></div>
+      ${sw('arredoresMobs', 'Caçar os monstros do dia', 'depois da exploração: 1 chefão, 3 elite e 5 normais; sem chefão, completa com quaisquer até a meta')}
+      <div class="campo"><div>Meta de monstros por dia${marca('arredoresMobsMeta')}<br><small style="color:var(--mut)">10 fecha o passe de batalha</small></div><input data-c="arredoresMobsMeta" type="number" min="0" max="30" value="${+vc('arredoresMobsMeta') || 10}" style="width:80px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>`;
+  }
   function blocoChefe() {
     const campo = (k, rot, sub, ph) => `<div class="campo"><div>${rot}${marca(k)}<br><small style="color:var(--mut)">${sub}</small></div><input data-c="${k}" value="${esc(vc(k) || '')}" placeholder="${ph}" style="width:120px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>`;
     return barraConta() + `<div class="card"><h3>Como lutar no chefão</h3>
       <div class="campo"><div>Modo de luta${marca('chefeModo')}</div><select data-c="chefeModo"><option value="auto" ${vc('chefeModo') !== 'rotacao' ? 'selected' : ''}>Auto do jogo</option><option value="rotacao" ${vc('chefeModo') === 'rotacao' ? 'selected' : ''}>Sequência de skills (sem Auto)</option></select></div>
       ${campo('chefeTeclas', 'Sequência no modo personagem', 'teclas do atalho na ordem: 1-5, Q, E, R, F, Z, X', 'z, 4, 1, 2, 3')}
+      ${campo('chefeAntesDespertar', 'Antes de despertar', 'com o despertar cheio, usa estas teclas e depois desperta (espaço) para virar pet; vazio = desperta direto', '4')}
       ${campo('chefeTeclasPet', 'Sequência no modo pet', 'quando você vira o pet, usa esta (troca sozinho)', '1, 2, 3')}
       <p style="margin:6px 0 0"><small>A cada vez sua, usa a próxima tecla pronta da sequência e volta ao início no fim. Tecla em recarga é pulada.</small></p>
       ${sw('chefeRenascer', 'Ressuscitar na hora (diamantes vinculados)', 'igual a "Batalhar" + "não alertar mais" + OK: paga a ressurreição e volta direto para o chefão')}</div>`;
@@ -2128,7 +2409,7 @@
     $('.sub').textContent = estado.modo ? 'Rodando: ' + (AUTOMACOES[estado.modo] || {}).titulo : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && estado.modo === AUTOMACOES[b.dataset.s].modo)); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });

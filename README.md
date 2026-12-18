@@ -19,14 +19,16 @@
 
 | | |
 |---|---|
-| **Diárias** | Bar da Fantasia, Arredores, Campanha, missões de recompensa e de ciclo, Labirinto, Abismo, guilda (bênção, eremitério e contribuição opcional), campanha da guilda, Caminho da Glória, 1 julgamento nos planos, fazenda e Chefão Global. Faz só o que estiver disponível e mostra um resumo por conta. |
+| **Diárias** | Bar da Fantasia, Arredores (exploração + monstros do dia), Campanha, missões de recompensa e de ciclo, Labirinto, Abismo, guilda (bênção, eremitério e contribuição opcional), campanha da guilda, **Multiplayer** (1 mapa completo), Caminho da Glória, 1 julgamento nos planos, fazenda e Chefão Global. Faz só o que estiver disponível e mostra um resumo por conta. |
 | **Arena e Coliseu** | Cria a sala, entra na fila, luta e repete. Abertura configurável (ex.: runa **Z** e depois habilidade **4**) antes de ligar o Auto. |
 | **Histórico de PvP** | Adversários (nome, nível, classe), resultado e taxa de vitória do dia e dos últimos 7 dias por conta. |
-| **Bot de Planos** | Escolha o tipo: **atual, baixo, médio ou grande**. Garante a mina do 1º piso (Elite opcional), pega as chaves de ouro no transmissor secundário (2 no grande), sobe pelos pisos e ocupa a mina de cada olho. |
+| **Bot de Planos** | Escolha o tipo: **atual, baixo, médio ou grande**. Garante a mina do 1º piso (Elite opcional), pega as chaves de ouro no transmissor secundário (2 no grande), sobe pelos pisos e, em cada sala do olho, **coleta todos os baús** antes de ocupar a mina. |
 | **Minas** | Contador de todas as minas sem abrir o jogo e botão **Coletar tudo** (ou coleta automática). |
-| **Chefão Global** | Espera abrir e entra na hora. Luta no Auto ou com **sequência de skills** própria (uma para o personagem, outra para o pet) e pode ressuscitar na hora com diamantes vinculados. |
-| **Arredores, Campanha** | Automações separadas, cada uma no seu botão. |
-| **Equipe de Natal** | Para quem joga com **4 contas no launcher**, na mesma equipe do evento "Caça aos Presentes". A líder inicia no horário; em cada rodada cada conta descobre a própria cor pelo que as outras 3 veem e vai direto ao presente dela. Faz quantas idas você configurar por dia (padrão: 2, as que dão prêmio). |
+| **Chefão Global** | Espera abrir e entra na hora. Luta no Auto ou com **sequência de skills** própria (uma para o personagem, outra para o pet). Com o despertar cheio, usa a skill do slot 4, desperta e passa para a sequência do pet e pode ressuscitar na hora com diamantes vinculados. |
+| **Arredores** | Explora com **Arqueologia ou Astrolábio** (você escolhe; ele troca sozinho no jogo) e depois caça os **monstros do dia**: 1 chefão, 3 elite e 5 normais, completando até 10 (meta configurável). |
+| **Multiplayer (Portal dos Heróis)** | Cria a sala, escolhe o mapa, anda até cada monstro, passa os portais, derrota o chefão final e pega o baú. Repete até acabarem as entradas (ou o número que você quiser). Mapas multiplayer novos entram na lista sozinhos. |
+| **Campanha** | Varre a campanha escolhida com toda a energia. |
+| **Equipe de Natal** | Funciona com **1 a 4 contas no launcher** na mesma equipe do evento "Caça aos Presentes" (o resto pode ser gente de fora). A líder inicia no horário; em cada rodada cada conta descobre a própria cor pelo que as outras contas veem ou por eliminação (1 de cada cor) e vai direto ao presente dela. Faz quantas idas você configurar por dia (padrão: 2, as que dão prêmio). |
 | **Números de dano** | Crítico clássico da época do Flash (vermelho forte ou dourado), com o "Crítico" desenhado e a mancha de sangue. |
 | **Configurações por conta** | Cada conta pode ter as suas: tipo de plano, mina elite, campanha, abertura da arena, chefão, contribuição da guilda… O que não for ajustado segue o padrão. |
 | **Tela dividida (F3)** | Todas as contas ao mesmo tempo, todas rodando e clicáveis. Com 4 contas fica 2×2, em quadrados iguais. |
