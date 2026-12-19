@@ -237,6 +237,22 @@
 
   // ---------- Arena / Coliseu (salas PvP) ----------
   // Sequência validada: 5026 lista → 5023 cria sala → 5039 inicia (fila) → 157 luta → 4103 resultado.
+  // Coliseu é solo: duas contas do launcher procurando ao mesmo tempo podem cair uma contra a outra (e o servidor não
+  // conta o ganho). Então só UMA procura por vez; a próxima começa quando a anterior já achou o adversário.
+  const filaPvp = { buscando: null, nome: '', desde: 0 };
+  const ehColiseu = () => { const h = new Date().getHours(); return (h >= 9 && h < 11) || (h >= 21 && h < 23); };
+  async function vezDeProcurar(c, ativo) {
+    if (cc(c, 'pvpUmaPorVez') === false || !ehColiseu()) return true;
+    while (ativo()) {
+      // trava esquecida (conta que parou, caiu ou demorou demais): libera
+      if (filaPvp.buscando && filaPvp.buscando !== c.id && Date.now() - filaPvp.desde > 150000) filaPvp.buscando = null;
+      if (!filaPvp.buscando || filaPvp.buscando === c.id) { filaPvp.buscando = c.id; filaPvp.nome = c.nome; filaPvp.desde = Date.now(); return true; }
+      status(c, `Coliseu: esperando ${filaPvp.nome} achar adversário`);
+      await dorme(500);
+    }
+    return false;
+  }
+  const soltarVez = c => { if (filaPvp.buscando === c.id) filaPvp.buscando = null; };
   async function loopPvp(c, ativo) {
     let j = c.jogo; let semLuta = 0;
     while (ativo()) {
@@ -253,9 +269,12 @@
           if (!await esperaCena(j, 'sala', 15000)) { status(c, 'Não entrou na sala — tentando de novo'); await dorme(5000); continue; }
           await dorme(1500);
         }
+        if (!await vezDeProcurar(c, ativo)) break;
         status(c, 'Procurando adversário');
-        j.salas.iniciar(0);
-        await j.socket.esperar(157, 120000);          // luta encontrada
+        try {
+          j.salas.iniciar(0);
+          await j.socket.esperar(157, 120000);          // luta encontrada
+        } finally { await dorme(800); soltarVez(c); }   // já em combate: a próxima conta pode procurar
         status(c, 'Em combate');
         const pk = await j.socket.esperar(4103, 240000); // relatório
         // battleResult: 2 = derrota (confirmado). Qualquer outro valor conta como vitória até confirmarmos o código.
@@ -273,6 +292,7 @@
         await dorme(5000);
       }
     }
+    soltarVez(c);
     status(c, 'Parado');
   }
 
@@ -621,7 +641,7 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10 },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10 },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
@@ -2259,7 +2279,7 @@
     const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+vc('campanha') === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${vc('campanha')}</option>`;
     return barraConta() + `<div class="card"><h3>Jogo</h3>
       <div class="campo"${editConta != null ? ' style="opacity:.55"' : ''}><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×${editConta != null ? ' · vale para todas as contas' : ''}</small></div><select data-c="fps" ${editConta != null ? 'disabled' : ''}>${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
+      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
       <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'derrotar o Protetor de cada piso para ocupar a camada')}</div>
