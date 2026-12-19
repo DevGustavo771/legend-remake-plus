@@ -2123,12 +2123,15 @@
   function toast(msg) { const t = $('.toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 3500); }
   function abrir(s) { secao = s; el.classList.remove('fechado'); renderizar(); if (s === 'minas') atualizarMinas(); if (s === 'visual') listarImagens(); }
   function alternar() { el.classList.toggle('fechado'); if (!el.classList.contains('fechado')) renderizar(); }
+  function fecharPainelSeCelular() { if (APP && APP.android) el.classList.add('fechado'); }
+  window.__lrBolsaSaiu = () => toast('Modo bolsa desligado.');
 
   el.querySelector('.rail').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acao === 'parar') { parar(); toast('Tudo parado.'); return; }
     if (b.dataset.acao === 'recarregarAtu') { if (modosRodando().length && !confirm('Recarregar agora para usar o painel novo? As automações rodando vão parar.')) return; APP && APP.recarregar && APP.recarregar(); return; }
     if (b.dataset.acao === 'baixarLauncher') { APP && APP.baixarLauncher && APP.baixarLauncher(); return; }
+    if (b.dataset.acao === 'modoBolsa') { if (APP && APP.modoBolsa) { fecharPainelSeCelular(); APP.modoBolsa(true); } return; }
     if (b.dataset.acao === 'dividir') { alternarGrade(); return; }
     if (b.dataset.acao === 'castelo') { castelo(); toast('Mandando todas as contas para o castelo…'); return; }
     if (b.dataset.s) { if (!el.classList.contains('fechado') && secao === b.dataset.s) alternar(); else abrir(b.dataset.s); }
@@ -2332,19 +2335,27 @@
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'derrotar o Protetor de cada piso para ocupar a camada')}</div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
-      ${blocoAtualizacao()}
+      ${blocoCelular()}${blocoAtualizacao()}
       ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(APP.versao || '')}${infoAtu() && infoAtu().painel !== infoAtu().app ? ' · painel v' + esc(infoAtu().painel) : ''}</p>` : ''}`;
   }
   // ---------- atualização automática (o launcher baixa o painel novo do GitHub; vale ao recarregar) ----------
   const infoAtu = () => { try { return APP && APP.atualizacao ? APP.atualizacao() : null; } catch (_) { return null; } };
+  // ---------- celular (app Android) ----------
+  function blocoCelular() {
+    if (!(APP && APP.android)) return '';
+    return `<div class="card"><h3>Modo bolsa</h3>
+      <p style="margin:0 0 8px"><small>Deixa a tela preta com brilho mínimo e trava os toques, para guardar o celular no bolso ou na bolsa. O jogo e as automações continuam rodando. Para sair, segure o dedo na tela por 2 segundos.</small></p>
+      <button class="btn" data-acao="modoBolsa">Ligar modo bolsa</button>
+      <p style="margin:8px 0 0"><small style="color:var(--mut)">Dica: deixe o celular carregando nas sessões longas; a tela continua ligada (preta) para o jogo não pausar.</small></p></div>`;
+  }
   function blocoAtualizacao() {
     const a = infoAtu(); if (!a) return '';
     const novo = a.launcherNovo;
     return `<div class="card"><h3>Atualização</h3>
       <div class="campo"><div>Atualizar sozinho<br><small style="color:var(--mut)">ao abrir (e de 3 em 3 horas) o launcher baixa o painel novo do GitHub; vale na próxima vez que a página carregar</small></div><label class="sw"><input type="checkbox" data-atu ${a.ligada ? 'checked' : ''}><span></span></label></div>
-      <p style="margin:4px 0 0"><small>Painel em uso: <b>v${esc(a.painel)}</b> · launcher v${esc(a.app)}${a.erro ? ` · <span style="color:#e88">não conseguiu verificar (${esc(a.erro)})</span>` : ''}</small></p>
+      <p style="margin:4px 0 0"><small>Painel em uso: <b>v${esc(a.painel)}</b> · ${APP.android ? 'app Android' : 'launcher'} v${esc(a.app)}${a.erro ? ` · <span style="color:#e88">não conseguiu verificar (${esc(a.erro)})</span>` : ''}</small></p>
       ${a.baixouAgora ? `<p style="margin:8px 0 0">Painel <b>v${esc(a.baixouAgora.versao)}</b> baixado.${a.baixouAgora.novidades ? ' ' + esc(a.baixouAgora.novidades) : ''}</p><button class="btn" data-acao="recarregarAtu" style="margin-top:6px">Recarregar agora</button>` : ''}
-      ${novo ? `<p style="margin:8px 0 0">Saiu o <b>launcher v${esc(novo.versao)}</b>${novo.novidades ? ': ' + esc(novo.novidades) : ''}. Esta versão do painel já é a mais nova que funciona no seu launcher.</p><button class="btn" data-acao="baixarLauncher" style="margin-top:6px">Baixar o launcher novo</button>` : ''}</div>`;
+      ${novo ? `<p style="margin:8px 0 0">Saiu o <b>${APP.android ? 'app' : 'launcher'} v${esc(novo.versao)}</b>${novo.novidades ? ': ' + esc(novo.novidades) : ''}. Esta versão do painel já é a mais nova que funciona no seu ${APP.android ? 'app' : 'launcher'}.</p><button class="btn" data-acao="baixarLauncher" style="margin-top:6px">Baixar o ${APP.android ? 'app' : 'launcher'} novo</button>` : ''}</div>`;
   }
   // aviso único por sessão: painel novo baixado / launcher novo
   setTimeout(function avisoAtualizacao() {

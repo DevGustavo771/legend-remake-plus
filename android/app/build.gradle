@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+// versão vem do package.json do repositório (a mesma do launcher do PC)
+def pacote = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+def versao = pacote.version as String
+def partes = versao.tokenize('.').collect { it as int }
+
+android {
+    namespace 'com.legendremake.plus'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.legendremake.plus'
+        minSdk 24
+        targetSdk 34
+        versionCode partes[0] * 10000 + partes[1] * 100 + partes[2]
+        versionName versao
+        buildConfigField 'String', 'PAINEL_VERSAO', "\"${versao}\""
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            def ks = System.getenv('LR_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('LR_KEYSTORE_SENHA')
+                keyAlias System.getenv('LR_KEY_ALIAS')
+                keyPassword System.getenv('LR_KEY_SENHA')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('LR_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -30,6 +30,7 @@
 | **Campanha** | Varre a campanha escolhida com toda a energia. |
 | **Equipe de Natal** | Funciona com **1 a 4 contas no launcher** na mesma equipe do evento "Caça aos Presentes" (o resto pode ser gente de fora). A líder inicia no horário; em cada rodada cada conta descobre a própria cor pelo que as outras contas veem ou por eliminação (1 de cada cor) e vai direto ao presente dela. Faz quantas idas você configurar por dia (padrão: 2, as que dão prêmio). |
 | **Números de dano** | Crítico clássico da época do Flash (vermelho forte ou dourado), com o "Crítico" desenhado e a mancha de sangue. |
+| **App Android (beta)** | Uma conta no celular, com o mesmo painel e a mesma atualização automática. **Modo bolsa**: tela preta com brilho mínimo e toques travados, para o jogo seguir rodando no bolso (segure 2 s para sair). O APK é gerado pelo GitHub Actions (aba Actions › APK Android). |
 | **Atualização automática** | A partir da 1.17.0 o launcher baixa sozinho o painel novo do GitHub (confere o arquivo antes de usar) e avisa quando sai um launcher novo. Dá para desligar em Configurações › Atualização. |
 | **Coliseu sem se enfrentar** | Com várias contas no Coliseu, só uma procura adversário por vez; a próxima começa quando a anterior entra em combate, então suas contas não caem uma contra a outra. |
 | **Automações diferentes ao mesmo tempo** | Cada conta roda a sua: uma no Multiplayer, outras nos Arredores, outra nas Diárias. O "Parar" de cada aba para só aquela automação. |

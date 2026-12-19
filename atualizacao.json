@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.3",
+    "versao": "1.17.4",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "130c57168ecf380722d8a5db302834d6e2754298646b611534dee14260b32cd3",
-    "novidades": "Corrige o Abismo (código 14) e as Missões de ciclo depois da aceleração das diárias."
+    "sha256": "69a5c8153fc4ac5e78e47add1a64682f9a4b89c0d63b767ae75fe37f01e41180",
+    "novidades": "Suporte ao app Android (modo bolsa)."
   },
   "launcher": {
     "versao": "1.17.0",
