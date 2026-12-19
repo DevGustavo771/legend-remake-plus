@@ -4,6 +4,10 @@ const { version } = require('../package.json');
 
 contextBridge.exposeInMainWorld('lrApp', {
   versao: 'v' + version,
+  atualizacao: () => ipcRenderer.sendSync('lr:atualizacao'),
+  autoAtualizar: on => ipcRenderer.invoke('lr:autoAtualizar', on),
+  baixarLauncher: () => ipcRenderer.invoke('lr:baixarLauncher'),
+  recarregar: () => ipcRenderer.invoke('lr:recarregar'),
   temas: () => ipcRenderer.sendSync('lr:temas'),
   salvarTema: (chave, nome, bytes) => ipcRenderer.invoke('lr:salvarTema', chave, nome, bytes),
   removerTema: chave => ipcRenderer.invoke('lr:removerTema', chave),

@@ -134,7 +134,52 @@ ipcMain.on('lr:status', (e, agora, linhas) => {
   } catch (_) { pastaStatus = null; }
 });
 ipcMain.handle('lr:abrirPastaStatus', () => { if (!pastaStatus) pastaStatus = acharPastaStatus(); return pastaStatus ? shell.openPath(pastaStatus) : 'sem pasta'; });
-ipcMain.on('lr:painel', e => { e.returnValue = fs.readFileSync(path.join(__dirname, 'painel.js'), 'utf8'); });
+// ---------- atualização automática do painel ----------
+// O painel (painel.js) é o que muda quase toda versão. Ao abrir, o launcher lê atualizacao.json no GitHub; se houver
+// painel mais novo, compatível com este launcher (campo "requer"), baixa, confere o SHA-256 e guarda na pasta de dados.
+// Vale a partir do próximo carregamento da página. Launcher (o .exe) mais novo: só avisa, com link para baixar.
+const REPO_RAW = process.env.LR_REPO_RAW || 'https://raw.githubusercontent.com/DevGustavo771/legend-remake-plus/main/';
+const VERSAO_APP = require('../package.json').version;
+const pastaAtual = () => path.join(pastaDados(), 'atualizacao');
+const cmpVer = (a, b) => { const x = String(a || '0').split('.').map(n => +n || 0), y = String(b || '0').split('.').map(n => +n || 0); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+let infoAtualizacao = { painel: VERSAO_APP, launcher: VERSAO_APP, launcherNovo: null, baixouAgora: null, erro: null };
+function painelLocal() {
+  const meta = lerJson(path.join(pastaAtual(), 'painel.json'), null);
+  const arq = path.join(pastaAtual(), 'painel.js');
+  if (cfgApp.autoAtualizar !== false && meta && cmpVer(meta.versao, VERSAO_APP) > 0 && cmpVer(meta.requer, VERSAO_APP) <= 0 && fs.existsSync(arq)) {
+    try {
+      const txt = fs.readFileSync(arq, 'utf8');
+      if (crypto.createHash('sha256').update(txt).digest('hex') === meta.sha256) { infoAtualizacao.painel = meta.versao; return txt; }
+    } catch (_) {}
+  }
+  infoAtualizacao.painel = VERSAO_APP;
+  return fs.readFileSync(path.join(__dirname, 'painel.js'), 'utf8');
+}
+async function verificarAtualizacao() {
+  if (cfgApp.autoAtualizar === false) return;
+  try {
+    const r = await net.fetch(REPO_RAW + 'atualizacao.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const m = await r.json();
+    if (m.launcher && cmpVer(m.launcher.versao, VERSAO_APP) > 0) infoAtualizacao.launcherNovo = m.launcher;
+    if (!m.painel || cmpVer(m.painel.versao, VERSAO_APP) <= 0 || cmpVer(m.painel.requer, VERSAO_APP) > 0) return;
+    const meta = lerJson(path.join(pastaAtual(), 'painel.json'), null);
+    if (meta && meta.versao === m.painel.versao && meta.sha256 === m.painel.sha256) return;   // já baixado
+    const rp = await net.fetch(REPO_RAW + (m.painel.arquivo || 'src/painel.js') + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!rp.ok) throw new Error('http ' + rp.status);
+    const txt = await rp.text();
+    if (crypto.createHash('sha256').update(txt).digest('hex') !== m.painel.sha256) throw new Error('arquivo não confere');
+    fs.mkdirSync(pastaAtual(), { recursive: true });
+    fs.writeFileSync(path.join(pastaAtual(), 'painel.js'), txt);
+    fs.writeFileSync(path.join(pastaAtual(), 'painel.json'), JSON.stringify({ versao: m.painel.versao, requer: m.painel.requer || VERSAO_APP, sha256: m.painel.sha256, novidades: m.painel.novidades || '' }));
+    infoAtualizacao.baixouAgora = { versao: m.painel.versao, novidades: m.painel.novidades || '' };
+  } catch (e) { infoAtualizacao.erro = String(e && e.message || e); }
+}
+ipcMain.on('lr:painel', e => { e.returnValue = painelLocal(); });
+ipcMain.on('lr:atualizacao', e => { e.returnValue = { ...infoAtualizacao, app: VERSAO_APP, ligada: cfgApp.autoAtualizar !== false }; });
+ipcMain.handle('lr:autoAtualizar', (e, on) => { cfgApp.autoAtualizar = !!on; try { fs.writeFileSync(arqCfg(), JSON.stringify(cfgApp)); } catch (_) {} if (on) verificarAtualizacao(); return true; });
+ipcMain.handle('lr:baixarLauncher', () => { const u = infoAtualizacao.launcherNovo && infoAtualizacao.launcherNovo.pagina; if (u && /^https:\/\/github\.com\/DevGustavo771\//.test(u)) shell.openExternal(u); return !!u; });
+ipcMain.handle('lr:recarregar', () => { if (janela) janela.webContents.reload(); return true; });
 
 app.whenReady().then(async () => {
   const ses = session.defaultSession;
@@ -142,6 +187,8 @@ app.whenReady().then(async () => {
   configurarTemas(ses);
   if (Object.keys(temas).some(k => k.startsWith('/'))) { try { await ses.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }); } catch (_) {} }
   criarJanela();
+  verificarAtualizacao();
+  setInterval(verificarAtualizacao, 3 * 60 * 60 * 1000);   // de 3 em 3 horas, com o launcher aberto
 });
 app.on('second-instance', () => { if (janela) { if (janela.isMinimized()) janela.restore(); janela.focus(); } });
 app.on('window-all-closed', () => app.quit());

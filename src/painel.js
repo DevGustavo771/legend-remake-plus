@@ -1591,7 +1591,7 @@
     }
     async function esperarPos(x, y, ms = 6000) {
       const t0 = Date.now();
-      while (Date.now() - t0 < ms) { const w = W(); if (w.posX === x && w.posY === y) return true; if (cena() === 'batalha') return false; await dorme(150); }
+      while (Date.now() - t0 < ms) { const w = W(); if (w.posX === x && w.posY === y) return true; if (cena() === 'batalha') return false; await dorme(50); }
       return false;
     }
     // passável: conhecido, aberto, sem parede/evento (eventos só quando são o alvo)
@@ -1626,10 +1626,17 @@
       const w = W(); const de = [w.posX, w.posY];
       P.enviarPlanos(j, P.OP.ANDAR, [de[0], de[1], x, y]);
       const t0 = Date.now();
-      while (Date.now() - t0 < 4000) { if (W().posX === x && W().posY === y) return true; if (cena() === 'batalha') return false; await dorme(100); }
+      while (Date.now() - t0 < 4000) { if (W().posX === x && W().posY === y) return true; if (cena() === 'batalha') return false; await dorme(40); }
       return false;
     }
-    async function chegar() { const w = W(); P.enviarPlanos(j, P.OP.ANDAR, [w.posX, w.posY]); await dorme(900); if (cena() === 'batalha') { log('luta'); await depoisDaLuta(); } }
+    async function chegar() {
+      const w = W(); const c0 = celula(w.posX, w.posY), ev0 = c0 && c0.eventId; P.enviarPlanos(j, P.OP.ANDAR, [w.posX, w.posY]);
+      // até 900 ms, mas sai assim que o servidor responde: luta, janela de evento ou o quadrado mudou
+      if (!ev0) { if (await esperarCena('batalha', 200)) { log('luta'); await depoisDaLuta(); } return; }   // quadrado vazio: não há o que ativar
+      const t0 = Date.now(); await dorme(120);
+      while (Date.now() - t0 < 900) { if (cena() === 'batalha' || [...j.janelas.keys()].includes('planos:evento')) break; const c1 = celula(w.posX, w.posY); if (ev0 && (!c1 || c1.eventId !== ev0)) break; await dorme(50); }
+      if (cena() === 'batalha' || await esperarCena('batalha', 250)) { log('luta'); await depoisDaLuta(); }
+    }
     async function passo(x, y, ativar = false) {
       const w = W(); if (w.posX === x && w.posY === y) { if (ativar) await chegar(); return true; }
       const { dist, pai } = bfs();
@@ -1647,8 +1654,11 @@
       return true;
     }
     async function depoisDaLuta() {
-      await esperarCena('planos', 300000); await dorme(2000);
-      if ([...j.janelas.keys()].includes('planos:evento')) { P.enviarPlanos(j, P.OP.CARTA, [2, 1]); await dorme(1500); try { j._fecharJanela('planos:evento'); } catch (_) {} }
+      await esperarCena('planos', 300000);
+      // a carta do prêmio aparece logo depois da volta; espera ela (até 1,5 s) em vez de 2 s fixos
+      for (let i = 0; i < 30 && !([...j.janelas.keys()].includes('planos:evento')); i++) await dorme(50);
+      if ([...j.janelas.keys()].includes('planos:evento')) { P.enviarPlanos(j, P.OP.CARTA, [2, 1]); for (let i = 0; i < 25 && [...j.janelas.keys()].includes('planos:evento'); i++) await dorme(60); await dorme(250); try { j._fecharJanela('planos:evento'); } catch (_) {} }
+      else await dorme(300);
     }
     async function irPor(pontos) { if (!pontos.length) return true; const [x, y] = pontos[pontos.length - 1]; return passo(x, y); }
     async function pisarEm(c) { return passo(c.x, c.y, true); }
@@ -1710,17 +1720,17 @@
         }
         if (e0 - pm.energyLeft > limiteEnergia) throw new Error('limite de energia do piso atingido');
         await passo(melhor.x, melhor.y);
-        await dorme(250);
+        await dorme(60);
       }
       throw new Error('exploração não terminou');
     }
-    async function esperarCena(n, ms = 300000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (cena() === n) return true; await dorme(400); } return false; }
-    async function pisar(c) { await pisarEm(c); await dorme(800); }
+    async function esperarCena(n, ms = 300000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (cena() === n) return true; await dorme(ms <= 1000 ? 50 : 200); } return cena() === n; }
+    async function pisar(c) { await pisarEm(c); await dorme(250); }
     async function entrar(planesId, layerId) {
       // se está dentro de OUTRO plano, sai antes de transmitir
       if (cena() === 'planos' && Math.floor((W().layerId | 0) / 100) !== planesId) await sair();
       if (cena() !== 'planos') { P.enviarPlanos(j, P.OP.TRANSMITIR, [planesId]); await esperarCena('planos', 20000); await dorme(1500); }
-      if (layerId && W().layerId !== layerId) { P.enviarPlanos(j, P.OP.CAMADA, [layerId]); await dorme(2500); }
+      if (layerId && W().layerId !== layerId) { P.enviarPlanos(j, P.OP.CAMADA, [layerId]); for (let i = 0; i < 60 && W().layerId !== layerId; i++) await dorme(60); await dorme(400); }
     }
 
     async function sair() { if (cena() === 'planos') { try { j._fecharJanela('planos:evento'); } catch (_) {} j.cena.sairDoPlano(); await esperarCena('castelo', 15000); } }
@@ -1755,13 +1765,13 @@
       log('explorando o 1º piso do plano', plano.planesId);
       const olho = await explorarAte(TRANSMISSORES.olho);
       log('olho em', olho.x, olho.y); await pisar(olho);
-      for (let i = 0; i < 20 && W().layerId !== base + 3; i++) await dorme(300);
-      await dorme(1200);
+      for (let i = 0; i < 60 && W().layerId !== base + 3; i++) await dorme(100);
+      await dorme(500);
       // a sala do olho (3×3): coleta todos os baús primeiro, depois vai à mina
       const mina = await minaDaSalaDoOlho();
       const elite = MINA_ELITE.test(nomeEv(mina));
       log('mina', nomeEv(mina));
-      if (elite || ocuparSempre) { await pisarEm(mina); await dorme(1500); }
+      if (elite || ocuparSempre) { await pisarEm(mina); await dorme(600); }
       return elite ? 'elite' : 'comum';
     }
 
@@ -1791,8 +1801,8 @@
     async function irCamada(layerId) {
       if (W().layerId === layerId) return;
       P.enviarPlanos(j, P.OP.CAMADA, [layerId]);
-      for (let i = 0; i < 30 && W().layerId !== layerId; i++) await dorme(300);
-      await dorme(1200);
+      for (let i = 0; i < 90 && W().layerId !== layerId; i++) await dorme(100);
+      await dorme(500);
       if (W().layerId !== layerId) throw new Error('não conseguiu ir para a camada ' + layerId);
     }
     // Dicas do jogador: transmissor normal e de ouro ficam sempre na METADE DE BAIXO do piso;
@@ -1805,8 +1815,8 @@
       const t = await explorarAte(tipos, 400, pref);
       log(nome, 'em', t.x, t.y);
       await pisarEm(t);
-      for (let i = 0; i < 40 && W().layerId === antes; i++) { await dorme(300); if (cena() === 'batalha') await depoisDaLuta(); }
-      await dorme(1500);
+      for (let i = 0; i < 120 && W().layerId === antes; i++) { await dorme(100); if (cena() === 'batalha') await depoisDaLuta(); }
+      await dorme(600);
       if (W().layerId === antes) throw new Error(nome + ': não mudou de piso');
       log('agora na camada', W().layerId);
     }
@@ -1814,19 +1824,19 @@
       for (let tent = 0; tent < 3 * precisa && !((W().goldKeyCount | 0) >= precisa); tent++) {
         const bicho = await explorarAte([1], 400);
         log('bicho da chave:', nomeEv(bicho), 'em', bicho.x, bicho.y);
-        await pisarEm(bicho); await esperarCena('planos', 300000); await dorme(1000);
+        await pisarEm(bicho); await esperarCena('planos', 300000); await dorme(400);
         log('chaves de ouro:', W().goldKeyCount);
       }
       if (!((W().goldKeyCount | 0) >= precisa)) throw new Error('não conseguiu ' + (precisa > 1 ? 'as ' + precisa + ' chaves' : 'a chave') + ' de ouro');
     }
     async function ocuparMinaDoOlho(baseOlho) {
       const o = await explorarAte([8]); log('olho em', o.x, o.y); await pisarEm(o);
-      for (let i = 0; i < 20 && W().layerId !== baseOlho; i++) await dorme(300);
-      await dorme(1200);
+      for (let i = 0; i < 60 && W().layerId !== baseOlho; i++) await dorme(100);
+      await dorme(500);
       const mina = await minaDaSalaDoOlho();
       log('mina do olho:', nomeEv(mina));
       const { dist, pai } = bfs(); const viz = vizinhos(mina.x, mina.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k))[0];
-      await pisarEm(mina); await dorme(1500);
+      await pisarEm(mina); await dorme(600);
       return nomeEv(mina);
     }
     // Depois do 1º piso: chave(s) de ouro no transmissor secundário → sobe pela cadeia de pisos → ocupa a mina de cada olho.
@@ -2081,6 +2091,8 @@
   el.querySelector('.rail').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acao === 'parar') { parar(); toast('Tudo parado.'); return; }
+    if (b.dataset.acao === 'recarregarAtu') { if (modosRodando().length && !confirm('Recarregar agora para usar o painel novo? As automações rodando vão parar.')) return; APP && APP.recarregar && APP.recarregar(); return; }
+    if (b.dataset.acao === 'baixarLauncher') { APP && APP.baixarLauncher && APP.baixarLauncher(); return; }
     if (b.dataset.acao === 'dividir') { alternarGrade(); return; }
     if (b.dataset.acao === 'castelo') { castelo(); toast('Mandando todas as contas para o castelo…'); return; }
     if (b.dataset.s) { if (!el.classList.contains('fechado') && secao === b.dataset.s) alternar(); else abrir(b.dataset.s); }
@@ -2284,8 +2296,27 @@
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'derrotar o Protetor de cada piso para ocupar a camada')}</div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
-      ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus ${esc(APP.versao || '')}</p>` : ''}`;
+      ${blocoAtualizacao()}
+      ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(APP.versao || '')}${infoAtu() && infoAtu().painel !== infoAtu().app ? ' · painel v' + esc(infoAtu().painel) : ''}</p>` : ''}`;
   }
+  // ---------- atualização automática (o launcher baixa o painel novo do GitHub; vale ao recarregar) ----------
+  const infoAtu = () => { try { return APP && APP.atualizacao ? APP.atualizacao() : null; } catch (_) { return null; } };
+  function blocoAtualizacao() {
+    const a = infoAtu(); if (!a) return '';
+    const novo = a.launcherNovo;
+    return `<div class="card"><h3>Atualização</h3>
+      <div class="campo"><div>Atualizar sozinho<br><small style="color:var(--mut)">ao abrir (e de 3 em 3 horas) o launcher baixa o painel novo do GitHub; vale na próxima vez que a página carregar</small></div><label class="sw"><input type="checkbox" data-atu ${a.ligada ? 'checked' : ''}><span></span></label></div>
+      <p style="margin:4px 0 0"><small>Painel em uso: <b>v${esc(a.painel)}</b> · launcher v${esc(a.app)}${a.erro ? ` · <span style="color:#e88">não conseguiu verificar (${esc(a.erro)})</span>` : ''}</small></p>
+      ${a.baixouAgora ? `<p style="margin:8px 0 0">Painel <b>v${esc(a.baixouAgora.versao)}</b> baixado.${a.baixouAgora.novidades ? ' ' + esc(a.baixouAgora.novidades) : ''}</p><button class="btn" data-acao="recarregarAtu" style="margin-top:6px">Recarregar agora</button>` : ''}
+      ${novo ? `<p style="margin:8px 0 0">Saiu o <b>launcher v${esc(novo.versao)}</b>${novo.novidades ? ': ' + esc(novo.novidades) : ''}. Esta versão do painel já é a mais nova que funciona no seu launcher.</p><button class="btn" data-acao="baixarLauncher" style="margin-top:6px">Baixar o launcher novo</button>` : ''}</div>`;
+  }
+  // aviso único por sessão: painel novo baixado / launcher novo
+  setTimeout(function avisoAtualizacao() {
+    const a = infoAtu(); if (!a) return;
+    if (a.baixouAgora && !window.__lrAvisouAtu) { window.__lrAvisouAtu = true; toast(`Painel v${a.baixouAgora.versao} baixado — vale ao recarregar (Configurações › Atualização).`); }
+    else if (a.launcherNovo && !window.__lrAvisouLauncher) { window.__lrAvisouLauncher = true; toast(`Saiu o launcher v${a.launcherNovo.versao} — veja em Configurações › Atualização.`); }
+    else if (!a.baixouAgora && !a.launcherNovo) setTimeout(avisoAtualizacao, 60000);
+  }, 15000);
 
   // ---------- Visual: trocar imagens do jogo (só no app) ----------
   let imagens = [];
@@ -2488,6 +2519,7 @@
       if (e.target.checked) ex.delete(id); else ex.add(id);
       cfg.excluidas[modo] = [...ex]; salvarCfg(); renderizar(); return;
     }
+    if (e.target.dataset && 'atu' in e.target.dataset) { APP && APP.autoAtualizar && APP.autoAtualizar(e.target.checked); toast(e.target.checked ? 'Atualização automática ligada.' : 'Atualização automática desligada.'); return; }
     if (e.target.dataset && 'editconta' in e.target.dataset) { editConta = e.target.value === '' ? null : +e.target.value; renderizar(); return; }
     const k = e.target.dataset.c; if (!k) return;
     const v = e.target.value; const val = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? v : (v !== '' && !isNaN(+v) ? +v : v);

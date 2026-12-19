@@ -1,0 +1,14 @@
+{
+  "painel": {
+    "versao": "1.17.0",
+    "requer": "1.17.0",
+    "arquivo": "src/painel.js",
+    "sha256": "af82b07173178bc8e26b15819990a376ddb57af24a750a82156658977772d6ca",
+    "novidades": "Bot de Planos mais rápido."
+  },
+  "launcher": {
+    "versao": "1.17.0",
+    "pagina": "https://github.com/DevGustavo771/legend-remake-plus/releases/latest",
+    "novidades": "Planos mais rápidos e atualização automática do painel."
+  }
+}
