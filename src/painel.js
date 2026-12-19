@@ -1551,11 +1551,35 @@
     ctx.rondaI = ((ctx.rondaI | 0) + 1) % cand.length;
     return { p: cand[ctx.rondaI].map(Math.trunc), t0: Date.now() };
   }
+  // horários do Pico de Gelo e Fogo (hora do servidor): abre na hora cheia e fica 30 min
+  const CAMPO_HORAS = [1, 2, 6, 7, 13, 15, 17, 18, 19, 20];
+  function janelaCampo(j) {
+    const d = new Date((j && j.jogador && +j.jogador.horaServidor) || Date.now());
+    const aberto = CAMPO_HORAS.includes(d.getHours()) && d.getMinutes() < 30;
+    let prox = null;
+    for (let k = 0; k < 48 && !prox; k++) { const t = new Date(d); t.setMinutes(0, 0, 0); t.setHours(d.getHours() + k); if (CAMPO_HORAS.includes(t.getHours()) && t > d) prox = t; }
+    return { aberto, prox, faltaMin: prox ? Math.ceil((prox - d) / 60000) : 0 };
+  }
+  // "Já atingiu o limite de lucro de hoje… tem certeza que deseja entrar?" → Confirmar (o mesmo que clicar no botão)
+  function confirmarEntradaSemGanhos(j) {
+    if (j.__lrAlertaCampo) return;
+    const orig = j.alerta; if (typeof orig !== 'function') return;
+    j.__lrAlertaCampo = true;
+    j.alerta = function (titulo, texto, cb, ...resto) {
+      try {
+        const aviso = j.fabrica && j.fabrica.texto && j.fabrica.texto('pvpselectFrame.enterwarTip');
+        const t = String(texto || ''); const ehAviso = (aviso && t === aviso) || (/limite/i.test(t) && /deseja entrar/i.test(t));
+        if (j.__lrCampoAuto && typeof cb === 'function' && ehAviso) { setTimeout(() => { try { cb(true); } catch (_) {} }, 300); return null; }
+      } catch (_) {}
+      return orig.call(this, titulo, texto, cb, ...resto);
+    };
+  }
   async function loopCampo(c, ativo) {
     let j = c.jogo; let pediu = 0, fimVisto = 0;
     const novoCtx = () => ({ spawn: null, inimSpawn: [], viuAbertura: new Set(), ignorar: new Map(), porta: null, portaT: 0, naPortaDesde: 0, ronda: null, ultMov: 0, alvoT: 0, morto: false, semCaminho: 0 });
     let ctx = novoCtx(), mapaAtual = 0;
     window.__lrCampoInfo = window.__lrCampoInfo || {};
+    try {
     while (ativo()) {
       const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
       const nome = cena(j); const cz = j.cena;
@@ -1575,7 +1599,14 @@
       // sem limite: acabadas as rodadas com ganhos, o próprio botão do jogo continua deixando entrar (sem custo)
       const n = j.jogador.warFieldCount | 0;
       if (nome === 'sala') { try { j.salas.sair(); } catch (_) {} await dorme(1500); continue; }
+      const jan = janelaCampo(j);
+      if (!jan.aberto) {
+        const h = jan.prox ? String(jan.prox.getHours()).padStart(2, '0') + ':00' : '?';
+        status(c, `Campo de Batalha: fechado — próxima abertura às ${h} (em ${jan.faltaMin >= 60 ? Math.floor(jan.faltaMin / 60) + 'h' + String(jan.faltaMin % 60).padStart(2, '0') : jan.faltaMin + ' min'})`);
+        await dorme(15000); continue;
+      }
       if (nome !== 'castelo') { status(c, 'Campo de Batalha: voltando ao castelo para entrar'); await irCastelo(j); await dorme(1500); continue; }
+      confirmarEntradaSemGanhos(j); j.__lrCampoAuto = true;
       if (Date.now() - pediu > 20000) {
         pediu = Date.now();
         try { j.abrirJanela('warfield', 4701); } catch (e) { console.warn('[painelLR] campo: entrar', e); }   // o mesmo pedido do botão "Entrar" do Pico de Gelo e Fogo
@@ -1584,6 +1615,7 @@
       }
       await dorme(1500);
     }
+    } finally { try { if (j) j.__lrCampoAuto = false; } catch (_) {} }
     status(c, 'Parado');
   }
   function blocoCampo() {

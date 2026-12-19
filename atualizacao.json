@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.8",
+    "versao": "1.17.9",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "3612902d631511cdf0080358822f5e103c29106a86ae45dbd6216989932009ae",
-    "novidades": "Nova automação: Campo de Batalha (Pico de Gelo e Fogo) — vai até a porta da base inimiga, ataca quem estiver livre (pula quem já está em combate), procura pelo mapa quando a porta fica vazia, volta depois de renascer e entra de novo quando a partida acaba. Conta vitórias e derrotas das lutas e das partidas."
+    "sha256": "0ebf199f7c99c3a3c325ebf140467841f91c64dcd9b4e150055d33c2edb3a02a",
+    "novidades": "Campo de Batalha: confirma sozinho a entrada sem ganhos (depois do limite de lucro do dia) e segue os horários do evento (01h, 02h, 06h, 07h, 13h, 15h, 17h, 18h, 19h e 20h, por 30 min)."
   },
   "launcher": {
     "versao": "1.17.0",
