@@ -1178,12 +1178,13 @@
     for (let i = 0; i < 8; i++) {
       if (tarefaFeita(j, 56) === true) return;
       const antes = prog();
-      try { if (!rot.ativa || !rot.ativa()) { rot.aceitar(); for (let t = 0; t < 30 && !(rot.ativa && rot.ativa()); t++) await dorme(50); await dorme(150); } } catch (_) {}
+      try { if (!rot.ativa || !rot.ativa()) { rot.aceitar(); await dorme(600); for (let t = 0; t < 30 && !(rot.ativa && rot.ativa()); t++) await dorme(50); await dorme(300); } } catch (_) {}
       rot.completeRingTaskFlag = true; rot.completeRingTaskUseBind = true;
       await mod.concluirJa(j);
       // espera o contador da missão subir (até 2,5 s) em vez de 2,5 s fixos
-      for (let t = 0; t < 50 && prog() === antes; t++) await dorme(50);
-      await dorme(200);
+      await dorme(500);
+      for (let t = 0; t < 60 && prog() === antes; t++) await dorme(50);   // até ~3,5 s pelo contador subir
+      await dorme(300);
       const depois = prog();
       if (antes != null && depois != null && depois <= antes) { if (++semAvanco >= 2) throw new Error('não avançou (sem diamantes ou ciclos do dia esgotados?)'); }
       else semAvanco = 0;
@@ -1376,17 +1377,24 @@
     const j = c.jogo; const mop = await modMopup(j, c.frame);
     const ti = j.torre.info(indice);
     const alvo = ti.maxIndex | 0; if (!alvo) throw new Error('torre indisponível');
-    const r = j.socket.esperar(4425, 10000).catch(() => null);
-    mop.enviarVarredura(j, 2, 1, ti.campaignId, 0, alvo, j.mopup.isDoubleProfit | 0);
-    const pk = await r; const st = pk ? pk.msg.int(2) : 0;
+    let st = 0;
+    for (let tent = 0; tent < 2; tent++) {
+      const r = j.socket.esperar(4425, 10000).catch(() => null);
+      mop.enviarVarredura(j, 2, 1, ti.campaignId, 0, alvo, j.mopup.isDoubleProfit | 0);
+      const pk = await r; st = pk ? pk.msg.int(2) : 0;
+      if (st !== 14) break;
+      // 14: o servidor ainda está fechando a varredura anterior (Labirinto → Abismo em seguida); espera e tenta de novo
+      status(c, 'Diárias → esperando a varredura anterior terminar…'); await dorme(3000);
+    }
     if (st === 13) throw new JaFeito('já feito hoje');
+    if (st === 14) throw new Error('o jogo recusou a varredura (código 14: andar ainda não liberado para varrer?)');
     if (st !== 1) throw new Error('não iniciou (código ' + st + ')');
     await dorme(500);
     mop.enviarVarredura(j, 2, 2, 0, 0, 0, 1, false, false, 2);
     for (let t = 0; t < 30 && !j.mopup.mopupEnd; t++) await dorme(100);   // a varredura costuma acabar em seguida
     let t0 = Date.now();
     while (!j.mopup.mopupEnd && Date.now() - t0 < 120000) { mop.enviarVarredura(j, 2, 3); for (let t = 0; t < 25 && !j.mopup.mopupEnd; t++) await dorme(100); }
-    mop.enviarVarredura(j, 2, 4); await dorme(500);
+    mop.enviarVarredura(j, 2, 4); await dorme(1200);   // o servidor precisa fechar a varredura antes da próxima
     try { j._fecharJanela('mopup'); } catch (_) {}
   }
 
