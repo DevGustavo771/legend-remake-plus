@@ -659,11 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10 },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta']);
+  const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -1358,6 +1359,10 @@
     }
     if (Date.now() >= fim) { try { if (cena(j) === 'campanha') sl.sairCampanha(); } catch (_) {} await dorme(2000); await irCastelo(j); throw new Error('passou de 25 min sem concluir'); }
   }
+  async function loopFazenda(c, ativo) {
+    try { await etapaFazenda(c); } catch (e) { status(c, 'Fazenda: ' + (e.message || e)); return; }
+    if (ativo()) marcarHoje(c, 'fazenda');
+  }
   async function loopMultiplayer(c, ativo) {
     let feitas = 0;
     while (ativo()) {
@@ -1431,17 +1436,32 @@
     if (!amigos.length) { status(c, 'Diárias → Fazenda: sem amigos na lista'); return; }
     if (fz && fz.pedirEstadosAmigos) { const r = resp([4190], 3000); fz.pedirEstadosAmigos(amigos); await r; await dorme(200); }
     const est = id => (fz && fz.estados && fz.estados.get(id)) || null;
-    const alvos = amigos.filter(id => { const e = est(id); return !e || e.canSteal || e.canGivePower || e.canPastureSteal; });
-    let n = 0;
+    const ajudar = cc(c, 'fazendaAjudar') !== false;
+    const alvos = amigos.filter(id => { const e = est(id); return !e || e.canSteal || e.canGivePower || e.canPastureSteal || (ajudar && (e.canRevive || e.canWorm || e.canWeed)); });
+    let n = 0, ajudas = 0;
+    // ajuda nas terras do amigo: a própria terra diz o que precisa (curOper): 6 reviver · 2 insetos · 3 ervas
+    const OPS = { 6: 'canRevive', 2: 'canWorm', 3: 'canWeed' };
+    async function ajudarTerras(id) {
+      const f = fz.farms && fz.farms.get(id); if (!f || !f.listaTerras) return;
+      for (const t of f.listaTerras) {
+        let op; try { op = t.curOper; } catch (_) { continue; }
+        const flag = OPS[op]; const e = est(id);
+        if (!flag || (e && !e[flag])) continue;
+        const r = resp([4387, 4190], 1200); fz.operar(id, op, t.pos); await r; await dorme(120); ajudas++;
+      }
+    }
     for (const id of alvos) {
       const e = est(id);
-      await abrir(id);
+      // abre pela própria fazenda do jogo, para as terras do amigo ficarem guardadas (e dar para ver o que cada uma precisa)
+      if (fz && fz.selecionar) { const r = resp([4387, 4386], 1500); try { fz.selecionar(id); } catch (_) {} await r; await dorme(150); } else await abrir(id);
+      if (ajudar && (!e || e.canRevive || e.canWorm || e.canWeed)) await ajudarTerras(id);
       try { if ((!e || e.canGivePower) && arv && arv.regar) { const r = resp([4158], 1000); arv.regar(id); await r; await dorme(80); } } catch (_) {}
       if (!e || e.canSteal) await colherTudo(id);
       if (!e || e.canPastureSteal) await colherPasto(id);
-      n++; status(c, `Diárias → Fazenda (${n}/${alvos.length} amigos com algo para fazer)`);
+      n++; status(c, `Fazenda: ${n}/${alvos.length} amigos` + (ajudas ? ` · ${ajudas} ajuda(s) (reviver, insetos, ervas)` : ''));
     }
-    await abrir(eu);
+    try { if (fz && fz.selecionar) fz.selecionar(eu); else await abrir(eu); } catch (_) {}
+    status(c, `Fazenda concluída: ${n} amigo(s)` + (ajudas ? ` · ${ajudas} ajuda(s)` : ''));
   }
 
   // Planos (missão diária: 1 julgamento). Usa o explorador do Bot de Planos: em cada plano aberto passa pelos
@@ -1508,6 +1528,7 @@
     for (let i = 0; i < etapas.length; i++) {
       const [, chave, disponivel, fn, tipos] = etapas[i]; const it = resumo[i];
       if (!ativo()) { it.est = 'parado'; continue; }
+      if (cc(c, 'diaria_' + DIARIAS_IDS[i]) === false) { it.est = 'off'; it.msg = 'desmarcada'; desenhar(); continue; }
       // a lista de atividades do jogo manda: completa → pula; incompleta → faz, mesmo que o painel tenha marcado antes
       const lista = tipos && tipos.length ? tipos.map(t => tarefaFeita(j, t)) : [];
       const listaOk = lista.length && lista.every(x => x !== null);
@@ -1952,7 +1973,7 @@
   }
 
   // ---------- controle ----------
-  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer });
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda });
   async function iniciar(modo) {
     estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
@@ -1999,6 +2020,7 @@
     arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
+    fazenda: '<path d="M12 21V11"/><path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M4 21h16"/>',
     multi: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5M10 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5"/>',
     planos: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5" opacity=".5"/>',
     minas: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
@@ -2016,7 +2038,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['fazenda', 'Fazenda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -2025,6 +2047,7 @@
     arredores: { titulo: 'Exploração dos Arredores', desc: 'Explora com arqueologia ou astrolábio (escolha abaixo) usando a busca automática do jogo, destrava o personagem quando prende e, no fim, caça os monstros do dia (5 normais, 3 elite, 1 chefão — completa até a meta). Volta ao castelo no fim.', modo: 'arredores' },
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
     natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Funciona com 1 a 4 contas suas no launcher na mesma equipe (o resto pode ser gente de fora). O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelas outras contas do launcher ou por eliminação (1 de cada cor) e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
+    fazenda: { titulo: 'Fazenda', desc: 'Colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) enquanto o servidor deixar no dia.', modo: 'fazenda' },
     multi: { titulo: 'Multiplayer (Portal dos Heróis)', desc: 'Faz o mapa multiplayer escolhido abaixo do começo ao fim (monstros, portais, chefão final e baú) e repete até acabarem as entradas do dia ou chegar no número de vezes escolhido. Mapas novos que o jogo adicionar aparecem na lista sozinhos.', modo: 'multi' },
     planos: { titulo: 'Bot de Planos', desc: 'Abre o plano do tipo escolhido abaixo, garante a mina do 1º piso (Elite, se marcado — senão exclui e abre outro), pega as chaves de ouro no transmissor secundário, sobe pelos pisos e ocupa a mina de cada olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
   };
@@ -2260,11 +2283,11 @@
   function blocoContas(modo) {
     const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
-  const ICO_EST = { ok: ['✓', 'var(--ok)', 'Feito'], hoje: ['✓', '#8fbf9a', 'Já feito hoje'], na: ['—', 'var(--mut)', 'Indisponível'], erro: ['✕', '#ff8a8f', 'Erro'], rodando: ['●', 'var(--ouro1)', 'Fazendo agora'], espera: ['○', 'var(--mut)', 'Na fila'], parado: ['■', 'var(--mut)', 'Parado'] };
+  const ICO_EST = { ok: ['✓', 'var(--ok)', 'Feito'], hoje: ['✓', '#8fbf9a', 'Já feito hoje'], na: ['—', 'var(--mut)', 'Indisponível'], erro: ['✕', '#ff8a8f', 'Erro'], rodando: ['●', 'var(--ouro1)', 'Fazendo agora'], espera: ['○', 'var(--mut)', 'Na fila'], parado: ['■', 'var(--mut)', 'Parado'], off: ['–', 'var(--mut)', 'Desmarcada'] };
   function blocoResumoDiarias() {
     const res = estado.resumo || {}; const ids = Object.keys(res); if (!ids.length) return '';
     return ids.map(id => {
@@ -2466,7 +2489,12 @@
   function blocoDiarias() {
     const v = String(vc('multiMapa') || 'auto');
     const op = (val, t) => `<option value="${val}" ${v === String(val) ? 'selected' : ''}>${esc(t)}</option>`;
-    return barraConta() + `<div class="card"><h3>Multiplayer (Portal dos Heróis)</h3>
+    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição, bênção, eremitério)', campGuilda: 'Campanha da guilda', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
+    const marcas = DIARIAS_IDS.map(id => { const on = vc('diaria_' + id) !== false; return `<label class="chip" style="cursor:pointer"><input type="checkbox" data-c="diaria_${id}" ${on ? 'checked' : ''} style="accent-color:#f6c75e">${esc(nomes[id] || id)}${marca('diaria_' + id)}</label>`; }).join('');
+    return barraConta() + `<div class="card"><h3>O que rodar nas Diárias</h3>
+      <p style="margin:0 0 8px"><small style="color:var(--mut)">Desmarque o que não quer que a automação faça. Vale por conta, como as outras opções.</small></p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${marcas}</div></div>
+      <div class="card"><h3>Multiplayer (Portal dos Heróis)</h3>
       <div class="campo"><div>Mapa${marca('multiMapa')}<br><small style="color:var(--mut)">a missão diária pede passar 1 vez; o automático pega o mais fácil liberado no seu nível</small></div><select data-c="multiMapa">${op('auto', 'Automático (mais fácil)')}${MAPAS_MULTI.map(([id, n, nv]) => op(id, n + ' · nv ' + nv + '+')).join('')}</select></div>
       <p style="margin:6px 0 0"><small>Entra sozinho, anda até cada monstro na ordem do jogo, luta no Auto, passa os portais, derrota o chefão final, pega o baú e volta ao castelo.</small></p></div>`;
   }
@@ -2478,6 +2506,11 @@
       <div class="campo"><div>Mapa${marca('multiRepetirMapa')}<br><small style="color:var(--mut)">escolha o mapa do drop que você quer; mapas novos aparecem marcados como "novo"</small></div><select data-c="multiRepetirMapa">${op('auto', 'Automático (mais fácil)')}${listaMapasMulti().map(([id, n, nv]) => op(id, n + ' · nv ' + nv + '+')).join('')}</select></div>
       <div class="campo"><div>Quantas vezes${marca('multiVezes')}<br><small style="color:var(--mut)">0 = até acabarem as entradas do dia</small></div><input data-c="multiVezes" type="number" min="0" max="50" value="${+vc('multiVezes') || 0}" style="width:80px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>
       <p style="margin:6px 0 0"><small>Cada mapa gasta 1 entrada. A missão diária (Diárias) usa o mapa configurado lá; este botão é separado.</small></p></div>`;
+  }
+  function blocoFazenda() {
+    return barraConta() + `<div class="card"><h3>Amigos</h3>
+      ${sw('fazendaAjudar', 'Ajudar nas terras dos amigos', 'reviver plantas mortas, tirar insetos e ervas (dá experiência; o servidor limita por dia)')}
+      <p style="margin:6px 0 0"><small style="color:var(--mut)">Vale também para a etapa Fazenda das Diárias.</small></p></div>`;
   }
   function blocoArredores() {
     const v = String(vc('arredoresModo') || 'jogo');
@@ -2519,7 +2552,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });

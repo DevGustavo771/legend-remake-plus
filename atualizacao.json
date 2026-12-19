@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.4",
+    "versao": "1.17.5",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "69a5c8153fc4ac5e78e47add1a64682f9a4b89c0d63b767ae75fe37f01e41180",
-    "novidades": "Suporte ao app Android (modo bolsa)."
+    "sha256": "90a654a9c472e55fe1263d066fea88b35849fcd90d213123b063d44ebc0daaad",
+    "novidades": "Escolha o que roda nas Diárias, botão separado da Fazenda e ajuda nas terras dos amigos (reviver, insetos, ervas)."
   },
   "launcher": {
     "versao": "1.17.0",
