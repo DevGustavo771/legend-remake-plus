@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.0",
+    "versao": "1.17.2",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "af82b07173178bc8e26b15819990a376ddb57af24a750a82156658977772d6ca",
-    "novidades": "Bot de Planos mais rápido."
+    "sha256": "2c446d9a52b5d27de4b36fe1e10818349f90340f11ce433d114d7b35d021f7fb",
+    "novidades": "Abre os baús dos Arredores; Fazenda, Recompensas, Ciclos, Labirinto e Abismo bem mais rápidos."
   },
   "launcher": {
     "versao": "1.17.0",

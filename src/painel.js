@@ -539,6 +539,7 @@
         if (total - feitos <= 0) {
           arq.pararAuto(); status(c, `Exploração concluída (${feitos}/${total})`); placar(c).v = feitos;
           if (cc(c, 'arredoresMobs') && mobsFaltam(c) > 0) await cacarMobs(c, ativo);
+          else if (cc(c, 'arredoresMobs')) await pegarBausArredores(c, j);
           await j.entrarCastelo(); return;
         }
         // arqueologia (0) ou astrolábio (1): troca pelo botão do próprio jogo antes de procurar
@@ -586,12 +587,17 @@
   async function cacarMobs(c, ativo) {
     const j = c.jogo; const meta = Math.max(0, +cc(c, 'arredoresMobsMeta') || 10);
     const ruins = new Set(); let derrotas = 0, passeios = 0;
+    if (cena(j) === 'cidade') await pegarBausArredores(c, j);   // baús que ficaram de antes
     while (ativo()) {
       if (cena(j) === 'batalha') { await esperaCena(j, 'cidade', 300000); await dorme(1500); continue; }
       if (cena(j) !== 'cidade') { await j.entrarCidadeExterna(); const t0 = Date.now(); while (Date.now() - t0 < 20000 && !(j.cena.carregado && j.cena.proprio)) await dorme(500); continue; }
       const cz = j.cena; const eu = cz.proprio; if (!eu || !cz.carregado) { await dorme(800); continue; }
       const k = contagemMobs(c, cz);
-      if (k.total >= meta) { status(c, `Monstros do dia: ${k.total}/${meta} ✔ (${k.n} normais · ${k.e} elite · ${k.b} chefão)`); return true; }
+      if (k.total >= meta) {
+        // os baús dos monstros com prêmio às vezes chegam um pouco depois da última luta
+        let abertos = 0; for (let i = 0; i < 4; i++) { abertos += await pegarBausArredores(c, j); await dorme(1500); }
+        status(c, `Monstros do dia: ${k.total}/${meta} ✔ (${k.n} normais · ${k.e} elite · ${k.b} chefão)` + (abertos ? ` · ${abertos} baú(s) aberto(s)` : '')); return true;
+      }
       // o que ainda falta: chefão (1) → elite (3) → normais (5) → qualquer um até a meta
       const nv = j.jogador.nivel | 0;
       const vivos = [...cz.monstros.entries()].filter(([key, v]) => !v.destroyed && classeMob(v) && !ruins.has(key) && ((v.dado.info.state | 0) === 1) && (+(v.dado.tempInfo && v.dado.tempInfo.Grades) || 0) <= nv + 5);
@@ -624,10 +630,22 @@
       const cz2 = j.cena; try { cz2._pedirChefes(); } catch (_) {} await dorme(1500);
       const depois = contagemMobs(c, cz2), v2 = cz2.monstros && cz2.monstros.get(key);
       const venceu = (depois.n + depois.e + depois.b) > (antes.n + antes.e + antes.b) || !v2 || v2.destroyed || (v2.dado.info.state | 0) !== 1;
-      if (venceu) { somarMob(c, cl); passeios = 0; }
+      if (venceu) { somarMob(c, cl); passeios = 0; await dorme(800); await pegarBausArredores(c, j); }
       else { ruins.add(key); if (++derrotas >= 3) { status(c, `Monstros: perdeu ${derrotas} lutas — parando (${contagemMobs(c, cz2).total}/${meta})`); return false; } }
     }
     return false;
+  }
+  // baús que os monstros com prêmio deixam no mapa: o mesmo clique do jogo (abre de qualquer distância)
+  async function pegarBausArredores(c, j) {
+    const cz = j.cena; if (!cz || !cz._baus || cena(j) !== 'cidade') return 0;
+    const eu = j.jogador.id | 0; let n = 0;
+    for (const v of [...cz._baus.values()]) {
+      if (!v || v.destroyed || v._aberto || !v.box) continue;
+      if (v.box.userId && (v.box.userId | 0) !== eu) continue;          // baú de outro jogador
+      try { v._clique(); n++; status(c, `Arredores: abrindo baú ${n}`); } catch (_) {}
+      await dorme(700);
+    }
+    return n;
   }
   async function esperarParar(cz, ms) {
     const t0 = Date.now(); let ult = '', desde = Date.now();
@@ -1140,11 +1158,14 @@
       if (!it) throw new Error('sem Doc. de Recompensa Avançado');
       const cac = j.cacador;
       if (cac && cac.rewardCount >= cac.maxRewardCount) break;   // limite diário de recompensas
+      const qtd0 = cac ? cac.aceitas.size : 0, rc0 = cac ? cac.rewardCount | 0 : 0;
       j.socket.enviar(5006, new (j.Escritor)().int(1, it.pos | 0).int(2, 1).int(3, 1).string(4, '').int(5, 0).fim());
-      await dorme(1500);
+      // espera a missão aparecer (até 1,5 s) em vez de 1,5 s fixos
+      for (let t = 0; t < 30 && cac && cac.aceitas.size === qtd0 && (cac.rewardCount | 0) === rc0; t++) await dorme(50);
+      await dorme(150);
       // gravado: a missão já vem concluída (contrato dos elfos) e é entregue no rastreamento → 8291 {1: templateId}
-      if (cac) for (const [id, r] of cac.aceitas) { try { if (cac.completa(r)) { cac.entregar(+id); await dorme(1000); } } catch (_) {} }
-      await dorme(800);
+      if (cac) for (const [id, r] of [...cac.aceitas]) { try { if (cac.completa(r)) { cac.entregar(+id); for (let t = 0; t < 20 && cac.aceitas.has(id); t++) await dorme(50); await dorme(100); } } catch (_) {} }
+      await dorme(150);
     }
   }
   // Missões de ciclo: 5× "concluir agora" (10 diamantes vinculados cada) — usa a mesma função do botão do jogo
@@ -1157,9 +1178,12 @@
     for (let i = 0; i < 8; i++) {
       if (tarefaFeita(j, 56) === true) return;
       const antes = prog();
-      try { if (!rot.ativa || !rot.ativa()) { rot.aceitar(); await dorme(1500); } } catch (_) {}
+      try { if (!rot.ativa || !rot.ativa()) { rot.aceitar(); for (let t = 0; t < 30 && !(rot.ativa && rot.ativa()); t++) await dorme(50); await dorme(150); } } catch (_) {}
       rot.completeRingTaskFlag = true; rot.completeRingTaskUseBind = true;
-      await mod.concluirJa(j); await dorme(2500);
+      await mod.concluirJa(j);
+      // espera o contador da missão subir (até 2,5 s) em vez de 2,5 s fixos
+      for (let t = 0; t < 50 && prog() === antes; t++) await dorme(50);
+      await dorme(200);
       const depois = prog();
       if (antes != null && depois != null && depois <= antes) { if (++semAvanco >= 2) throw new Error('não avançou (sem diamantes ou ciclos do dia esgotados?)'); }
       else semAvanco = 0;
@@ -1357,11 +1381,12 @@
     const pk = await r; const st = pk ? pk.msg.int(2) : 0;
     if (st === 13) throw new JaFeito('já feito hoje');
     if (st !== 1) throw new Error('não iniciou (código ' + st + ')');
-    await dorme(1500);
-    mop.enviarVarredura(j, 2, 2, 0, 0, 0, 1, false, false, 2); await dorme(3000);
+    await dorme(500);
+    mop.enviarVarredura(j, 2, 2, 0, 0, 0, 1, false, false, 2);
+    for (let t = 0; t < 30 && !j.mopup.mopupEnd; t++) await dorme(100);   // a varredura costuma acabar em seguida
     let t0 = Date.now();
-    while (!j.mopup.mopupEnd && Date.now() - t0 < 120000) { mop.enviarVarredura(j, 2, 3); await dorme(5000); }
-    mop.enviarVarredura(j, 2, 4); await dorme(1200);
+    while (!j.mopup.mopupEnd && Date.now() - t0 < 120000) { mop.enviarVarredura(j, 2, 3); for (let t = 0; t < 25 && !j.mopup.mopupEnd; t++) await dorme(100); }
+    mop.enviarVarredura(j, 2, 4); await dorme(500);
     try { j._fecharJanela('mopup'); } catch (_) {}
   }
 
@@ -1383,31 +1408,34 @@
   async function etapaFazenda(c) {
     const j = c.jogo; const E = j.Escritor; const s2 = j.socket; const eu = j.jogador.id;
     const fz = j.fazenda; const arv = j.arvore;
-    const abrir = id => s2.enviar(15044, new E().int(2, id).int(3, 0).fim());
-    const colherTudo = id => s2.enviar(15044, new E().int(2, id).int(3, 25).fim());
-    const colherPasto = id => s2.enviar(15044, new E().int(2, id).int(3, 26).fim());
+    // espera a resposta do servidor (o primeiro destes pacotes que chegar) em vez de um tempo fixo
+    const resp = (ids, ms) => Promise.race(ids.map(id => s2.esperar(id, ms).catch(() => null)));
+    const abrir = async id => { const r = resp([4386, 4387], 1500); s2.enviar(15044, new E().int(2, id).int(3, 0).fim()); await r; await dorme(120); };
+    const colherTudo = async id => { const r = resp([4387, 4190, 4386], 1200); s2.enviar(15044, new E().int(2, id).int(3, 25).fim()); await r; await dorme(80); };
+    const colherPasto = async id => { const r = resp([4387, 4190, 4386], 1200); s2.enviar(15044, new E().int(2, id).int(3, 26).fim()); await r; await dorme(80); };
     // minha fazenda
-    abrir(eu); await dorme(1200);
-    try { if (arv && arv.atual && arv.atual.canPick && arv.colher) { arv.colher(0); await dorme(800); } } catch (_) {}
-    colherTudo(eu); await dorme(900); colherPasto(eu); await dorme(900);
+    await abrir(eu);
+    try { if (arv && arv.atual && arv.atual.canPick && arv.colher) { arv.colher(0); await dorme(500); } } catch (_) {}
+    await colherTudo(eu); await colherPasto(eu);
     // amigos
     const soc = j.social; const lista = soc ? (Array.isArray(soc.listaAmigos) ? soc.listaAmigos : soc.amigos instanceof Map ? [...soc.amigos.values()] : []) : [];
     const amigos = lista.filter(a => a && (a.relation === 1 || a.relation == null) && a.userId && a.userId !== eu).map(a => a.userId);
     if (!amigos.length) { status(c, 'Diárias → Fazenda: sem amigos na lista'); return; }
-    if (fz && fz.pedirEstadosAmigos) { fz.pedirEstadosAmigos(amigos); await dorme(1800); }
+    if (fz && fz.pedirEstadosAmigos) { const r = resp([4190], 3000); fz.pedirEstadosAmigos(amigos); await r; await dorme(200); }
     const est = id => (fz && fz.estados && fz.estados.get(id)) || null;
     const alvos = amigos.filter(id => { const e = est(id); return !e || e.canSteal || e.canGivePower || e.canPastureSteal; });
     let n = 0;
     for (const id of alvos) {
       const e = est(id);
-      abrir(id); await dorme(700);
-      try { if ((!e || e.canGivePower) && arv && arv.regar) { arv.regar(id); await dorme(500); } } catch (_) {}
-      if (!e || e.canSteal) { colherTudo(id); await dorme(700); }
-      if (!e || e.canPastureSteal) { colherPasto(id); await dorme(600); }
+      await abrir(id);
+      try { if ((!e || e.canGivePower) && arv && arv.regar) { const r = resp([4158], 1000); arv.regar(id); await r; await dorme(80); } } catch (_) {}
+      if (!e || e.canSteal) await colherTudo(id);
+      if (!e || e.canPastureSteal) await colherPasto(id);
       n++; status(c, `Diárias → Fazenda (${n}/${alvos.length} amigos com algo para fazer)`);
     }
-    abrir(eu); await dorme(500);
+    await abrir(eu);
   }
+
   // Planos (missão diária: 1 julgamento). Usa o explorador do Bot de Planos: em cada plano aberto passa pelos
   // pisos liberados (1º, 2º…5º — nunca as salas do olho), anda pelo mapa até achar um Julgamento, luta e escolhe a carta.
   async function etapaPlanos(c) {
