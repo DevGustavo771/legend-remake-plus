@@ -1431,23 +1431,27 @@
     try { if (arv && arv.atual && arv.atual.canPick && arv.colher) { arv.colher(0); await dorme(500); } } catch (_) {}
     await colherTudo(eu); await colherPasto(eu);
     // amigos
-    const soc = j.social; const lista = soc ? (Array.isArray(soc.listaAmigos) ? soc.listaAmigos : soc.amigos instanceof Map ? [...soc.amigos.values()] : []) : [];
-    const amigos = lista.filter(a => a && (a.relation === 1 || a.relation == null) && a.userId && a.userId !== eu).map(a => a.userId);
-    if (!amigos.length) { status(c, 'Diárias → Fazenda: sem amigos na lista'); return; }
-    if (fz && fz.pedirEstadosAmigos) { const r = resp([4190], 3000); fz.pedirEstadosAmigos(amigos); await r; await dorme(200); }
+    // a mesma lista da janela da fazenda: amigos (relação 1) com nível 12 ou mais
+    const soc = j.social; const lista = soc ? (soc.amigosRel1 || (Array.isArray(soc.listaAmigos) ? soc.listaAmigos : soc.amigos instanceof Map ? [...soc.amigos.values()] : [])) : [];
+    const amigos = [...new Set(lista.filter(a => a && (a.relation === 1 || a.relation == null) && a.userId && a.userId !== eu && (a.grades == null || (a.grades | 0) >= 12)).map(a => a.userId))];
+    if (!amigos.length) { status(c, 'Fazenda: sem amigos na lista'); return; }
+    // estados de 11 em 11, como a janela do jogo pede (um pedido com todos de uma vez pode voltar pela metade)
+    if (fz && fz.pedirEstadosAmigos) for (let i = 0; i < amigos.length; i += 11) { const r = resp([4190], 2500); fz.pedirEstadosAmigos(amigos.slice(i, i + 11)); await r; await dorme(80); status(c, `Fazenda: lendo amigos ${Math.min(i + 11, amigos.length)}/${amigos.length}`); }
     const est = id => (fz && fz.estados && fz.estados.get(id)) || null;
     const ajudar = cc(c, 'fazendaAjudar') !== false;
     const alvos = amigos.filter(id => { const e = est(id); return !e || e.canSteal || e.canGivePower || e.canPastureSteal || (ajudar && (e.canRevive || e.canWorm || e.canWeed)); });
-    let n = 0, ajudas = 0;
-    // ajuda nas terras do amigo: a própria terra diz o que precisa (curOper): 6 reviver · 2 insetos · 3 ervas
-    const OPS = { 6: 'canRevive', 2: 'canWorm', 3: 'canWeed' };
+    let n = 0, ajudas = 0, revividas = 0;
+    // ajuda nas terras do amigo: a própria terra diz o que precisa (curOper, na numeração deste modelo: 6 reviver · 2 insetos · 3 ervas).
+    // O servidor usa a numeração da janela da fazenda: reviver 8 · insetos 2 · ervas 3 (6 lá é "colher"!).
+    const OPS = { 6: ['canRevive', 8], 2: ['canWorm', 2], 3: ['canWeed', 3] };
     async function ajudarTerras(id) {
       const f = fz.farms && fz.farms.get(id); if (!f || !f.listaTerras) return;
       for (const t of f.listaTerras) {
         let op; try { op = t.curOper; } catch (_) { continue; }
-        const flag = OPS[op]; const e = est(id);
-        if (!flag || (e && !e[flag])) continue;
-        const r = resp([4387, 4190], 1200); fz.operar(id, op, t.pos); await r; await dorme(120); ajudas++;
+        const x = OPS[op]; if (!x) continue; const [flag, opServidor] = x; const e = est(id);
+        if (e && !e[flag]) continue;
+        const r = resp([4387, 4190], 1200); fz.operar(id, opServidor, t.pos); await r; await dorme(120); ajudas++;
+        if (op === 6) revividas++;
       }
     }
     for (const id of alvos) {
@@ -1458,10 +1462,10 @@
       try { if ((!e || e.canGivePower) && arv && arv.regar) { const r = resp([4158], 1000); arv.regar(id); await r; await dorme(80); } } catch (_) {}
       if (!e || e.canSteal) await colherTudo(id);
       if (!e || e.canPastureSteal) await colherPasto(id);
-      n++; status(c, `Fazenda: ${n}/${alvos.length} amigos` + (ajudas ? ` · ${ajudas} ajuda(s) (reviver, insetos, ervas)` : ''));
+      n++; status(c, `Fazenda: ${n}/${alvos.length} amigos com algo a fazer` + (ajudas ? ` · ${ajudas} ajuda(s), ${revividas} revivida(s)` : ''));
     }
     try { if (fz && fz.selecionar) fz.selecionar(eu); else await abrir(eu); } catch (_) {}
-    status(c, `Fazenda concluída: ${n} amigo(s)` + (ajudas ? ` · ${ajudas} ajuda(s)` : ''));
+    status(c, `Fazenda concluída: ${amigos.length} amigo(s) na lista, ${n} com algo a fazer` + (ajudas ? ` · ${ajudas} ajuda(s), ${revividas} planta(s) revivida(s)` : ''));
   }
 
   // Planos (missão diária: 1 julgamento). Usa o explorador do Bot de Planos: em cada plano aberto passa pelos

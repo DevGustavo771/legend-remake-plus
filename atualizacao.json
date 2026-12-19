@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.5",
+    "versao": "1.17.6",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "90a654a9c472e55fe1263d066fea88b35849fcd90d213123b063d44ebc0daaad",
-    "novidades": "Escolha o que roda nas Diárias, botão separado da Fazenda e ajuda nas terras dos amigos (reviver, insetos, ervas)."
+    "sha256": "93a1656680cb41699cc55a1e5c53bf8a40a0dfa5db35718d6c8a863ee82f342a",
+    "novidades": "Fazenda: revive as plantas dos amigos de verdade e pega a lista completa de amigos."
   },
   "launcher": {
     "versao": "1.17.0",
