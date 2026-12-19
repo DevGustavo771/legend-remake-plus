@@ -977,7 +977,8 @@
   const classeDe = job => CLASSES[job > 3 ? Math.ceil(job / 2) : job] || '—';
   let historico = (() => { try { return JSON.parse(localStorage[HIST_CHAVE] || '[]'); } catch (_) { return []; } })();
   const salvarHist = () => { try { if (historico.length > 1000) historico = historico.slice(-1000); localStorage[HIST_CHAVE] = JSON.stringify(historico); } catch (_) {} };
-  const tipoPvp = t => { const h = new Date(t).getHours(); return (h >= 9 && h < 11) || (h >= 21 && h < 23) ? 'Coliseu' : (h >= 11 && h < 13) || (h >= 19 && h < 21) ? 'Arena' : 'PvP'; };
+  // horários: Arena 6h–8h, 11h–13h e 19h–21h · Coliseu 9h–11h e 21h–23h
+  const tipoPvp = t => { const h = new Date(t).getHours(); return (h >= 9 && h < 11) || (h >= 21 && h < 23) ? 'Coliseu' : (h >= 6 && h < 8) || (h >= 11 && h < 13) || (h >= 19 && h < 21) ? 'Arena' : 'PvP'; };
   // procura o poder de um jogador nos dados que o jogo já tem carregados (salas, listas)
   function poderConhecido(j, userId) {
     let achado = 0; const vistos = new Set();
@@ -1505,7 +1506,7 @@
 
   // ---------- Diárias: faz em sequência o que estiver disponível ----------
   // Horários PvP informados: Coliseu 09–11 e 21–23 · Arena 11–13 e 19–21.
-  const JANELAS_PVP = [[9, 11, 'Coliseu'], [11, 13, 'Arena'], [19, 21, 'Arena'], [21, 23, 'Coliseu']];
+  const JANELAS_PVP = [[6, 8, 'Arena'], [9, 11, 'Coliseu'], [11, 13, 'Arena'], [19, 21, 'Arena'], [21, 23, 'Coliseu']];
   const pvpAgora = () => { const h = new Date().getHours(); const x = JANELAS_PVP.find(([a, b]) => h >= a && h < b); return x ? x[2] : null; };
   async function loopDiarias(c, ativo) {
     const j = c.jogo;
@@ -2481,11 +2482,23 @@
   function blocoHistorico() {
     const ini = hojeIni(); const sem = Date.now() - 7 * 864e5;
     const contasH = [...new Map(historico.map(x => [x.contaId, x.conta])).entries()];
-    const resumo = contasH.map(([id, nome]) => `<div class="campo"><div><b>${esc(nome)}</b></div><div style="text-align:right">hoje ${linhaTaxa(estatisticas(x => x.contaId === id && x.t >= ini))}<br><small>7 dias</small> ${linhaTaxa(estatisticas(x => x.contaId === id && x.t >= sem))}</div></div>`).join('');
+    // por conta: Arena e Coliseu separados, hoje (o dia do jogo vira às 5h) e nos últimos 7 dias. O tipo vem do horário da luta.
+    const tipoDe = x => tipoPvp(x.t);
+    const celula = (est, n) => `<div style="text-align:center"><div style="font-size:18px;font-weight:800">${n}</div>${linhaTaxa(est)}</div>`;
+    const resumo = contasH.map(([id, nome]) => {
+      const de = (tipo, desde) => estatisticas(x => x.contaId === id && x.t >= desde && tipoDe(x) === tipo);
+      const aH = de('Arena', ini), cH = de('Coliseu', ini), a7 = de('Arena', sem), c7 = de('Coliseu', sem);
+      return `<div class="card"><b>${esc(nome)}</b>
+        <div style="display:grid;grid-template-columns:70px 1fr 1fr;gap:6px 10px;align-items:center;margin-top:8px">
+          <span></span><small style="text-align:center;color:var(--mut)">Arena</small><small style="text-align:center;color:var(--mut)">Coliseu</small>
+          <small style="color:var(--mut)">Hoje</small>${celula(aH, aH.n + ' luta' + (aH.n === 1 ? '' : 's'))}${celula(cH, cH.n + ' luta' + (cH.n === 1 ? '' : 's'))}
+          <small style="color:var(--mut)">7 dias</small>${celula(a7, a7.n)}${celula(c7, c7.n)}
+        </div></div>`;
+    }).join('');
     const ult = [...historico].sort((a, b) => b.t - a.t).slice(0, 40).map(x => {
       const op = x.oponentes.map(o => `${esc(o.nick)} <small style="color:var(--mut)">nv ${o.nivel} · ${o.classe}${o.poder ? ' · ' + fmtN(o.poder) : ''}${o.servidor ? ' · ' + esc(o.servidor) : ''}</small>`).join('<br>') || '<small>—</small>';
       const cor = x.r === 'v' ? 'var(--ok)' : x.r === 'd' ? '#ff8a8f' : 'var(--mut)';
-      return `<div class="mina"><i style="color:${cor};font-style:normal;font-weight:800">${x.r === 'v' ? 'V' : x.r === 'd' ? 'D' : '?'}</i><div><small style="color:var(--mut)">${new Date(x.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.tipo} · ${esc(x.conta)}${x.aliados && x.aliados.length ? ' + ' + x.aliados.map(esc).join(', ') : ''}</small><br>${op}</div></div>`;
+      return `<div class="mina"><i style="color:${cor};font-style:normal;font-weight:800">${x.r === 'v' ? 'V' : x.r === 'd' ? 'D' : '?'}</i><div><small style="color:var(--mut)">${new Date(x.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${tipoDe(x)} · ${esc(x.conta)}${x.aliados && x.aliados.length ? ' + ' + x.aliados.map(esc).join(', ') : ''}</small><br>${op}</div></div>`;
     }).join('');
     return `<div class="rot">Taxa de vitória</div>${resumo || '<div class="vazio">Nenhuma luta registrada ainda — o histórico começa na próxima Arena/Coliseu.</div>'}
       ${ult ? `<div class="rot">Últimas lutas</div>${ult}<div class="linha" style="margin-top:8px"><button class="btn sec" data-limparhist>Apagar histórico</button></div>` : ''}`;

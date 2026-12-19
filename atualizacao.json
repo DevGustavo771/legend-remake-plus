@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.6",
+    "versao": "1.17.7",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "93a1656680cb41699cc55a1e5c53bf8a40a0dfa5db35718d6c8a863ee82f342a",
-    "novidades": "Fazenda: revive as plantas dos amigos de verdade e pega a lista completa de amigos."
+    "sha256": "95197a0a5c6218c4b5fa5cdebf6351421a6470d19fe8f8d1d672ce76d854274e",
+    "novidades": "Aba PvP: Arenas e Coliseus do dia contados separados, com a taxa de vitória de cada um. Arena também roda das 6h às 8h."
   },
   "launcher": {
     "versao": "1.17.0",
