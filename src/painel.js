@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -1378,6 +1378,235 @@
     }
     status(c, 'Parado');
   }
+
+  // =====================================================================
+  // Campo de Batalha (mapas 4000–4499: time azul × vermelho, até 15 cada, uma base em cada ponta).
+  // Vai até a porta da base inimiga e ataca quem aparecer (o mesmo clique no inimigo do jogo: ele persegue
+  // e pede a luta quando chega perto). Porta vazia por alguns segundos → procura inimigos pelo mapa.
+  // Morreu → o jogo renasce na nossa base (~15 s) e a gente volta. Conta lutas e partidas (V/D).
+  // =====================================================================
+  const CAMPO_CHAVE = 'painelLR_campo';
+  let histCampo = (() => { try { return JSON.parse(localStorage[CAMPO_CHAVE] || '[]'); } catch (_) { return []; } })();
+  const salvarCampo = () => { try { if (histCampo.length > 2000) histCampo = histCampo.slice(-2000); localStorage[CAMPO_CHAVE] = JSON.stringify(histCampo); } catch (_) {} };
+  // 4701 = Pico de Gelo e Fogo (fogo embaixo à esquerda × gelo em cima à direita); 4000–4499 = campos antigos
+  const ehCampo = id => { id = id | 0; return id === 4701 || (id >= 4000 && id < 4500 && id !== 4401 && !(id >= 4301 && id <= 4303)); };
+  const baseDoTime = (cz, time) => (cz.nos || []).find(n => (n.tipo | 0) === 40 && (n.param1 | 0) === time && n.posX != null) || null;
+  const mortoCampo = s => s === 1 || s === 3 || s === 7;
+  const posAtor = a => [a.lx != null ? a.lx : a.x, a.ly != null ? a.ly : a.y];
+  const distP = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function anotarCampo(rec) { histCampo.push(rec); salvarCampo(); if (secao === 'campo') desenharSecao(); }
+  // registra as lutas e o resultado das partidas do Campo, rodando a automação ou não
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); if (!j || !j.jogador || !j.socket) continue;
+        const cn = j.cena; const nome = cena(j);
+        if (nome === 'campanha' && cn && ehCampo(cn.mapaId)) { j.__lrCampoEm = Date.now(); if (cn.evento && cn.evento.meuTime) j.__lrCampoTime = cn.evento.meuTime | 0; }
+        // resultado da partida: 4254 (oneTeamId = time vencedor, igual ao "vitória" da janela do jogo)
+        if (j.__lrCampoSock !== j.socket) {
+          j.__lrCampoSock = j.socket;
+          j.socket.ao(4254, pk => {
+            try {
+              const venc = pk.msg.int(1) | 0; const meu = j.__lrCampoTime | 0; if (!venc || !meu) return;
+              if (Date.now() - (j.__lrCampoFim || 0) < 120000) return;   // o servidor pode mandar de novo
+              j.__lrCampoFim = Date.now();
+              anotarCampo({ t: Date.now(), k: 'partida', contaId: j.jogador.id, conta: j.jogador.apelido, r: venc === meu ? 'v' : 'd' });
+            } catch (_) {}
+          });
+        }
+        // luta: a tela de batalha abriu logo depois de estar no mapa do Campo, contra jogador
+        if (nome !== 'batalha') j.__lrCampoBat = false;
+        if (nome === 'batalha' && cn && !j.__lrCampoBat && Date.now() - (j.__lrCampoEm || 0) < 4000) {
+          const prep = cn.prep || (cn.modelo && cn.modelo.prep); if (!prep) continue;
+          j.__lrCampoBat = true;
+          const lado = (cn.modelo && cn.modelo.selfSide) || prep.side || 1;
+          const ops = (prep.heros || []).filter(h => h && h.side !== lado && h.userId && h.nickName);
+          if (!ops.length) continue;   // torre/monstro do mapa: não conta
+          const rec = { t: Date.now(), k: 'luta', contaId: j.jogador.id, conta: j.jogador.apelido, r: null, op: [...new Set(ops.map(h => h.nickName))].slice(0, 3) };
+          const off = j.socket.ao(4103, pk => {
+            try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; }
+            try { off && off(); } catch (_) {}
+            anotarCampo(rec);
+          });
+        }
+      } catch (_) {}
+    }
+  }, 700);
+  // ponto na frente da porta da base inimiga. Fontes, nesta ordem: prédios do time inimigo no mapa (param1 = time),
+  // onde os inimigos nascem/estavam antes de abrir, e o lado oposto do mapa ao nosso nascimento.
+  function portaInimiga(cz, ctx, inim) {
+    if (ctx.porta && Date.now() - ctx.portaT < 20000) return ctx.porta;
+    const S = ctx.spawn; let E = null, fonte = '', afasta = 80;
+    // base de cada time = nó tipo 40 (ponto de renascer). A porta fica ~1000 px da base inimiga, no caminho da nossa
+    // (no Gelo e Fogo é a saída da escada da base de gelo/fogo, onde os dois times se encontram)
+    const bi = inim ? baseDoTime(cz, inim) : null;
+    const nos = !bi && S && inim ? (cz.nos || []).filter(n => (n.param1 | 0) === inim && n.posX != null && !(n.state === 0 || n.state === 8 || n.state === 9)) : [];
+    if (bi && S) { E = [bi.posX * 20 + 10, bi.posY * 20 + 10]; fonte = 'base inimiga'; afasta = Math.min(1000, distP(E, S) * 0.4); }
+    else if (nos.length) {
+      nos.sort((a, b) => distP([a.posX * 20, a.posY * 20], S) - distP([b.posX * 20, b.posY * 20], S));
+      E = [nos[0].posX * 20 + 10, nos[0].posY * 20 + 10]; fonte = 'prédio inimigo ' + nos[0].id;
+    } else if (ctx.inimSpawn.length) {
+      E = [0, 1].map(i => ctx.inimSpawn.reduce((s, p) => s + p[i], 0) / ctx.inimSpawn.length); fonte = 'onde o inimigo nasce';
+    } else if (S && cz.mapa && cz.mapa.largura) {
+      E = [cz.mapa.largura - S[0], cz.mapa.altura - S[1]]; fonte = 'lado oposto do mapa';
+    }
+    if (!E) return null;
+    const d = S ? distP(E, S) : 0; const u = d ? [(S[0] - E[0]) / d, (S[1] - E[1]) / d] : [0, 0];
+    ctx.porta = { x: E[0] + u[0] * afasta, y: E[1] + u[1] * afasta, E, fonte, base: !!bi }; ctx.portaT = Date.now();
+    return ctx.porta;
+  }
+  // anda até o ponto; sem caminho, tenta pontos um pouco mais para o lado da nossa base
+  function andarCampo(cz, x, y, S) {
+    for (let k = 0; k < 10; k++) {
+      const px = S ? x + (S[0] - x) * k / 12 : x, py = S ? y + (S[1] - y) * k / 12 : y;
+      let r = 'nada'; try { r = cz.perseguirAte(Math.trunc(px), Math.trunc(py)); } catch (_) {}
+      if (r !== 'nada') return r;
+    }
+    return 'nada';
+  }
+  function passoCampo(c, j, cz, ctx) {
+    const ev = cz.evento, eu = cz.proprio, agora = Date.now();
+    const meu = ev.meuTime | 0, inim = meu === 1 ? 2 : meu === 2 ? 1 : 0;
+    const timeNome = meu === 1 ? 'azul' : meu === 2 ? 'vermelho' : '?';
+    const todos = [...ev.exercitos.porUser.values()].filter(a => a && a !== eu && !a.destroyed && a.ficha);
+    const inimigos = todos.filter(a => !a.ehAmigo && a.ficha.online !== false && a.visible !== false);
+    // aprende onde o inimigo nasce: antes de abrir todos estão na base; e quem acabou de renascer também
+    for (const a of inimigos) {
+      const m = mortoCampo(a.estado | 0);
+      if ((a.__lrMorto && !m) || (ev.openTime > 0 && ev.openTime < 1800 && !ctx.viuAbertura.has(a.ficha.playerId))) {
+        ctx.viuAbertura.add(a.ficha.playerId); ctx.inimSpawn.push(posAtor(a)); if (ctx.inimSpawn.length > 30) ctx.inimSpawn.shift();
+      }
+      a.__lrMorto = m;
+    }
+    const placarHoje = () => { const ini = hojeIni(); const l = histCampo.filter(x => x.k === 'luta' && x.contaId === c.id && x.t >= ini); return `${l.filter(x => x.r === 'v').length}V · ${l.filter(x => x.r === 'd').length}D`; };
+    const st = t => status(c, `Campo (${timeNome}) · ${placarHoje()} — ${t}`);
+    if (mortoCampo(eu.estado | 0)) {
+      ctx.morto = true; ctx.naPortaDesde = 0; ctx.ronda = null;
+      const resta = Math.max(0, Math.round(((eu.riverTime | 0) - (eu.riverInicio ? agora - eu.riverInicio : 0)) / 1000));
+      return st(`morreu, renascendo na base${resta ? ' em ' + resta + ' s' : ''}…`);
+    }
+    if (ctx.morto) { ctx.morto = false; ctx.ultMov = 0; }
+    if (!ctx.spawn) { const bm = baseDoTime(cz, meu); ctx.spawn = bm ? [bm.posX * 20 + 10, bm.posY * 20 + 10] : posAtor(eu); }   // nossa base (ou onde nascemos)
+    if (ev.openTime > 0 && ev.openTime < 1800) return st(`esperando a partida abrir (${Math.ceil(ev.openTime)} s)`);
+    if (eu.lutando) return st('em combate');
+    const pe = posAtor(eu);
+    // o jogo larga o alvo quando chega perto e pede a luta. Se a luta não abre em ~2,5 s, o servidor recusou
+    // (ex.: "Já está em combate" — o jogo nem sempre mostra o inimigo como em combate): ignora esse e vai em outro
+    if (ctx.alvoId && !(ev.alvo && !ev.alvo.destroyed)) {
+      if (!ctx.pediuT) ctx.pediuT = agora;
+      if (agora - ctx.pediuT > 2500) { ctx.ignorar.set(ctx.alvoId, agora + 45000); ctx.alvoId = 0; ctx.pediuT = 0; }
+      else return st('pediu a luta, esperando abrir…');
+    }
+    // já perseguindo alguém (clique do jogo): se a luta não começa, larga e ignora esse um tempo (pode estar protegido)
+    if (ev.alvo && !ev.alvo.destroyed) {
+      const a = ev.alvo;
+      if (a.lutando && !mortoCampo(a.estado | 0)) { try { ev._destravar(); } catch (_) {} }   // entrou em combate com outro: larga e vai em outro livre
+      else if (agora - ctx.alvoT > 15000 || mortoCampo(a.estado | 0)) { ctx.ignorar.set(a.ficha.playerId, agora + 30000); try { ev._destravar(); } catch (_) {} }
+      else return st(`atacando ${a.ficha.nickName || 'inimigo'}`);
+    }
+    const portaB = ctx.porta && ctx.porta.base ? ctx.porta : null;
+    const naBaseInimiga = a => portaB && distP(posAtor(a), portaB.E) < 600;   // dentro da base deles: não dá para atacar
+    const disponivel = a => !mortoCampo(a.estado | 0) && !naBaseInimiga(a) && !((ctx.ignorar.get(a.ficha.playerId) || 0) > agora);
+    const livres = inimigos.filter(a => disponivel(a) && !a.lutando);   // quem já está em combate é ignorado: a luta dele costuma passar de 30 s
+    const maisPerto = l => l.slice().sort((a, b) => distP(posAtor(a), pe) - distP(posAtor(b), pe))[0];
+    const porta = portaInimiga(cz, ctx, inim); const P = porta ? [porta.x, porta.y] : null;
+    const naPorta = P && distP(pe, P) <= 80;
+    const ve = cc(c, 'campoEspera'); const espera = Math.max(0, ve === '' || ve == null || isNaN(+ve) ? 3 : +ve) * 1000;
+    if (naPorta) { if (!ctx.naPortaDesde) ctx.naPortaDesde = agora; } else if (!ctx.ronda) ctx.naPortaDesde = 0;
+    let alvo = null;
+    const pertoDeMim = livres.filter(a => distP(posAtor(a), pe) <= 320);
+    const pertoDaPorta = P ? livres.filter(a => distP(posAtor(a), P) <= 420) : [];
+    const procurar = !P || ctx.ronda || (naPorta && agora - ctx.naPortaDesde > espera);   // porta vazia: procura pelo mapa
+    if (pertoDeMim.length) alvo = maisPerto(pertoDeMim);
+    else if (pertoDaPorta.length) alvo = maisPerto(pertoDaPorta);
+    else if (procurar && livres.length) alvo = maisPerto(livres);
+    if (alvo) {
+      let ok = false; try { ok = ev._clicouExercito(alvo); } catch (_) {}
+      if (ok) { ctx.alvoT = agora; ctx.alvoId = alvo.ficha.playerId; ctx.pediuT = 0; ctx.ronda = null; return st(`indo atacar ${alvo.ficha.nickName || 'inimigo'}`); }
+      ctx.ignorar.set(alvo.ficha.playerId, agora + 5000);
+    }
+    const mover = (x, y) => { if (eu.parado || agora - ctx.ultMov > 4000) { ctx.ultMov = agora; return andarCampo(cz, x, y, ctx.spawn); } return 'anda'; };
+    // ronda: porta ficou vazia e ninguém à vista — anda por pontos do mapa e depois volta à porta
+    if (ctx.ronda) {
+      const R = ctx.ronda;
+      if (distP(pe, R.p) <= 60 || agora - R.t0 > 25000 || mover(R.p[0], R.p[1]) === 'nada') { ctx.ronda = null; ctx.naPortaDesde = 0; }
+      return st('procurando inimigos pelo mapa');
+    }
+    if (P && !naPorta) {
+      const r = mover(P[0], P[1]);
+      if (r === 'nada' && !ctx.semCaminho) { ctx.semCaminho = agora; }
+      if (r === 'nada' && agora - ctx.semCaminho > 8000) { ctx.porta = null; ctx.semCaminho = 0; ctx.ronda = rondaNova(cz, ctx); }
+      return st(`indo para a porta da base inimiga (${porta.fonte})`);
+    }
+    ctx.semCaminho = 0;
+    if (!P || agora - ctx.naPortaDesde > espera) { ctx.ronda = rondaNova(cz, ctx); return st('ninguém na porta — procurando pelo mapa'); }
+    return st('na porta da base inimiga, esperando inimigos');
+  }
+  function rondaNova(cz, ctx) {
+    const W = (cz.mapa && cz.mapa.largura) || 2000, H = (cz.mapa && cz.mapa.altura) || 1200;
+    // pontos entre as duas bases (meio do mapa e laterais) e alguns ao acaso
+    const S = ctx.spawn || [W / 2, H / 2], E = ctx.porta ? ctx.porta.E : [W - S[0], H - S[1]];
+    const meio = [(S[0] + E[0]) / 2, (S[1] + E[1]) / 2];
+    const cand = [meio, [meio[0], H * 0.25], [meio[0], H * 0.75], [E[0], E[1]], [Math.random() * W, Math.random() * H], [Math.random() * W, Math.random() * H]];
+    ctx.rondaI = ((ctx.rondaI | 0) + 1) % cand.length;
+    return { p: cand[ctx.rondaI].map(Math.trunc), t0: Date.now() };
+  }
+  async function loopCampo(c, ativo) {
+    let j = c.jogo; let pediu = 0, fimVisto = 0;
+    const novoCtx = () => ({ spawn: null, inimSpawn: [], viuAbertura: new Set(), ignorar: new Map(), porta: null, portaT: 0, naPortaDesde: 0, ronda: null, ultMov: 0, alvoT: 0, morto: false, semCaminho: 0 });
+    let ctx = novoCtx(), mapaAtual = 0;
+    window.__lrCampoInfo = window.__lrCampoInfo || {};
+    while (ativo()) {
+      const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
+      const nome = cena(j); const cz = j.cena;
+      if (nome === 'batalha') { ctx.alvoId = 0; ctx.pediuT = 0; status(c, 'Campo de Batalha: em combate'); await esperaCena(j, ['campanha', 'castelo', 'ceu', 'sala', 'cidade'], 300000); continue; }
+      if (nome === 'campanha' && cz && ehCampo(cz.mapaId)) {
+        if (!cz.carregado || cz.transferindo || !cz.proprio || !cz.evento || !cz.evento.exercitos) { status(c, 'Campo de Batalha: carregando o mapa…'); await dorme(800); continue; }
+        if (mapaAtual !== cz) { mapaAtual = cz; ctx = novoCtx(); }
+        try { passoCampo(c, j, cz, ctx); } catch (e) { console.warn('[painelLR] campo', e); }
+        window.__lrCampoInfo[c.nome || c.id] = { time: cz.evento.meuTime, nascimento: ctx.spawn, porta: ctx.porta, nosDoMapa: (cz.nos || []).map(n => [n.id, n.tipo, n.param1, n.posX, n.posY, n.state]) };
+        await dorme(500); continue;
+      }
+      // fora do mapa do Campo
+      if (j.__lrCampoFim && j.__lrCampoFim !== fimVisto) {
+        fimVisto = j.__lrCampoFim;
+        if (cc(c, 'campoRepetir') === false) { status(c, 'Campo de Batalha: partida encerrada ✔'); return; }
+      }
+      // sem limite: acabadas as rodadas com ganhos, o próprio botão do jogo continua deixando entrar (sem custo)
+      const n = j.jogador.warFieldCount | 0;
+      if (nome === 'sala') { try { j.salas.sair(); } catch (_) {} await dorme(1500); continue; }
+      if (nome !== 'castelo') { status(c, 'Campo de Batalha: voltando ao castelo para entrar'); await irCastelo(j); await dorme(1500); continue; }
+      if (Date.now() - pediu > 20000) {
+        pediu = Date.now();
+        try { j.abrirJanela('warfield', 4701); } catch (e) { console.warn('[painelLR] campo: entrar', e); }   // o mesmo pedido do botão "Entrar" do Pico de Gelo e Fogo
+        status(c, `Campo de Batalha: pedindo para entrar${n > 0 ? ` (${n} rodada(s) com ganhos)` : ' (rodadas com ganhos acabaram — entra sem ganhos)'} — só abre no horário do evento`);
+        if (await esperaCena(j, 'campanha', 15000)) continue;
+      }
+      await dorme(1500);
+    }
+    status(c, 'Parado');
+  }
+  function blocoCampo() {
+    const ini = hojeIni(), sem = Date.now() - 7 * 864e5;
+    const contasH = [...new Map(histCampo.map(x => [x.contaId, x.conta])).entries()];
+    const est = (id, k, desde) => (() => { const l = histCampo.filter(x => x.contaId === id && x.k === k && x.t >= desde); const v = l.filter(x => x.r === 'v').length, d = l.filter(x => x.r === 'd').length; return { v, d, n: v + d, taxa: v + d ? Math.round(v * 100 / (v + d)) : null }; })();
+    const celula = e => `<div style="text-align:center"><div style="font-size:18px;font-weight:800">${e.n}</div>${linhaTaxa(e)}</div>`;
+    const resumo = contasH.map(([id, nome]) => `<div class="card"><b>${esc(nome)}</b>
+        <div style="display:grid;grid-template-columns:70px 1fr 1fr;gap:6px 10px;align-items:center;margin-top:8px">
+          <span></span><small style="text-align:center;color:var(--mut)">Lutas</small><small style="text-align:center;color:var(--mut)">Partidas</small>
+          <small style="color:var(--mut)">Hoje</small>${celula(est(id, 'luta', ini))}${celula(est(id, 'partida', ini))}
+          <small style="color:var(--mut)">7 dias</small>${celula(est(id, 'luta', sem))}${celula(est(id, 'partida', sem))}
+        </div></div>`).join('');
+    const ult = [...histCampo].sort((a, b) => b.t - a.t).slice(0, 25).map(x => {
+      const cor = x.r === 'v' ? 'var(--ok)' : x.r === 'd' ? '#ff8a8f' : 'var(--mut)';
+      return `<div class="mina"><i style="color:${cor};font-style:normal;font-weight:800">${x.r === 'v' ? 'V' : x.r === 'd' ? 'D' : '?'}</i><div><small style="color:var(--mut)">${new Date(x.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.k === 'partida' ? '<b>Partida</b>' : 'Luta'} · ${esc(x.conta)}</small>${x.op && x.op.length ? '<br>' + x.op.map(esc).join(', ') : ''}</div></div>`;
+    }).join('');
+    return barraConta() + `<div class="card"><h3>Como joga</h3>
+      <div class="campo"><div>Segundos na porta antes de procurar pelo mapa${marca('campoEspera')}<br><small style="color:var(--mut)">se ninguém aparecer na porta da base inimiga nesse tempo, sai caçando pelo mapa e depois volta</small></div><input data-c="campoEspera" type="number" min="0" max="120" value="${vc('campoEspera') ?? 3}" style="width:80px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>
+      ${sw('campoRepetir', 'Entrar de novo quando a partida acabar', 'enquanto o evento estiver aberto, mesmo depois das rodadas com ganhos')}</div>
+      <div class="rot">Vitórias e derrotas</div>${resumo || '<div class="vazio">Nada registrado ainda — conta a partir da próxima luta no Campo de Batalha.</div>'}
+      ${ult ? `<div class="rot">Últimos resultados</div>${ult}<div class="linha" style="margin-top:8px"><button class="btn sec" data-limparcampo>Apagar histórico do Campo</button></div>` : ''}`;
+  }
   // Labirinto e Abismo: varredura (sweepType 2) até o último andar + acelerar (payType 2 = vinculados)
   async function etapaTorre(c, indice) {
     const j = c.jogo; const mop = await modMopup(j, c.frame);
@@ -1978,7 +2207,7 @@
   }
 
   // ---------- controle ----------
-  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda });
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo });
   async function iniciar(modo) {
     estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
@@ -2026,6 +2255,7 @@
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
     fazenda: '<path d="M12 21V11"/><path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M4 21h16"/>',
+    campo: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/><path d="M19 21v-7"/><path d="M19 14h-4"/>',
     multi: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5M10 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5"/>',
     planos: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5" opacity=".5"/>',
     minas: '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18M9 3l3 6 3-6M12 9v12"/>',
@@ -2043,7 +2273,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['fazenda', 'Fazenda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -2052,6 +2282,7 @@
     arredores: { titulo: 'Exploração dos Arredores', desc: 'Explora com arqueologia ou astrolábio (escolha abaixo) usando a busca automática do jogo, destrava o personagem quando prende e, no fim, caça os monstros do dia (5 normais, 3 elite, 1 chefão — completa até a meta). Volta ao castelo no fim.', modo: 'arredores' },
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
     natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Funciona com 1 a 4 contas suas no launcher na mesma equipe (o resto pode ser gente de fora). O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelas outras contas do launcher ou por eliminação (1 de cada cor) e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
+    campo: { titulo: 'Campo de Batalha (Pico de Gelo e Fogo)', desc: 'Entra no evento quando ele abre (e entra de novo quando a partida acaba, mesmo sem rodadas com ganhos), vai até a porta da base inimiga e ataca quem aparecer. Se a porta ficar vazia, procura inimigos pelo mapa e depois volta. Morreu: espera renascer na base (15 s) e volta para a porta. Conta vitórias e derrotas das lutas e das partidas.', modo: 'campo' },
     fazenda: { titulo: 'Fazenda', desc: 'Colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) enquanto o servidor deixar no dia.', modo: 'fazenda' },
     multi: { titulo: 'Multiplayer (Portal dos Heróis)', desc: 'Faz o mapa multiplayer escolhido abaixo do começo ao fim (monstros, portais, chefão final e baú) e repete até acabarem as entradas do dia ou chegar no número de vezes escolhido. Mapas novos que o jogo adicionar aparecem na lista sozinhos.', modo: 'multi' },
     planos: { titulo: 'Bot de Planos', desc: 'Abre o plano do tipo escolhido abaixo, garante a mina do 1º piso (Elite, se marcado — senão exclui e abre outro), pega as chaves de ouro no transmissor secundário, sobe pelos pisos e ocupa a mina de cada olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
@@ -2288,7 +2519,7 @@
   function blocoContas(modo) {
     const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -2569,7 +2800,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
@@ -2580,7 +2811,7 @@
   setInterval(() => { if (secao === 'minas') atualizarMinas(); }, 120000);
 
   corpo.addEventListener('click', async e => {
-    const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha],[data-resetconta]'); if (!b) return;
+    const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-limparcampo],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha],[data-resetconta]'); if (!b) return;
     const recarregar = () => { for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.location.reload(); } catch (_) {} } };
     if (b.dataset.fcastelo) {
       const v = b.dataset.fcastelo;
@@ -2601,6 +2832,7 @@
     if (b.dataset.iniciar) { await iniciar(b.dataset.iniciar); toast('Iniciado: ' + AUTOMACOES[secao].titulo); }
     else if ('parar' in b.dataset) { const m = b.dataset.parar || null; parar(m); toast(m ? 'Parado: ' + ((AUTOMACOES[m] || {}).titulo || m) : 'Parado.'); }
     else if ('minas' in b.dataset) atualizarMinas();
+    else if ('limparcampo' in b.dataset) { if (b.dataset.conf) { histCampo = []; salvarCampo(); toast('Histórico do Campo apagado.'); renderizar(); } else { b.dataset.conf = 1; b.textContent = 'Clique de novo para confirmar'; } }
     else if ('limparhist' in b.dataset) { if (b.dataset.conf) { historico = []; salvarHist(); toast('Histórico apagado.'); renderizar(); } else { b.dataset.conf = 1; b.textContent = 'Clique de novo para confirmar'; } }
     else if ('coletar' in b.dataset) { b.textContent = 'Coletando…'; coletarMinas(false); }
     else if ('listar' in b.dataset) listarImagens();

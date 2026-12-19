@@ -32,6 +32,7 @@
 | **Números de dano** | Crítico clássico da época do Flash (vermelho forte ou dourado), com o "Crítico" desenhado e a mancha de sangue. |
 | **App Android (beta)** | Uma conta no celular, com o mesmo painel e a mesma atualização automática. **Modo bolsa**: tela preta com brilho mínimo e toques travados, para o jogo seguir rodando no bolso (segure 2 s para sair). O APK é gerado pelo GitHub Actions (aba Actions › APK Android). |
 | **Fazenda** | Botão próprio: colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) dentro do limite diário do servidor. |
+| **Campo de Batalha (Pico de Gelo e Fogo)** | Entra no evento, vai até a porta da base inimiga e ataca quem estiver livre (pula quem já está em combate). Porta vazia: procura pelo mapa. Morreu: volta depois de renascer. Entra de novo quando a partida acaba e conta vitórias e derrotas das lutas e das partidas. |
 | **Atualização automática** | A partir da 1.17.0 o launcher baixa sozinho o painel novo do GitHub (confere o arquivo antes de usar) e avisa quando sai um launcher novo. Dá para desligar em Configurações › Atualização. |
 | **Coliseu sem se enfrentar** | Com várias contas no Coliseu, só uma procura adversário por vez; a próxima começa quando a anterior entra em combate, então suas contas não caem uma contra a outra. |
 | **Automações diferentes ao mesmo tempo** | Cada conta roda a sua: uma no Multiplayer, outras nos Arredores, outra nas Diárias. O "Parar" de cada aba para só aquela automação. |

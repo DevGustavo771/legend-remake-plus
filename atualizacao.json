@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.7",
+    "versao": "1.17.8",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "95197a0a5c6218c4b5fa5cdebf6351421a6470d19fe8f8d1d672ce76d854274e",
-    "novidades": "Aba PvP: Arenas e Coliseus do dia contados separados, com a taxa de vitória de cada um. Arena também roda das 6h às 8h."
+    "sha256": "3612902d631511cdf0080358822f5e103c29106a86ae45dbd6216989932009ae",
+    "novidades": "Nova automação: Campo de Batalha (Pico de Gelo e Fogo) — vai até a porta da base inimiga, ataca quem estiver livre (pula quem já está em combate), procura pelo mapa quando a porta fica vazia, volta depois de renascer e entra de novo quando a partida acaba. Conta vitórias e derrotas das lutas e das partidas."
   },
   "launcher": {
     "versao": "1.17.0",
