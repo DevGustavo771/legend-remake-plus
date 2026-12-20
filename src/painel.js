@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -770,6 +770,22 @@
       if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); r.i = (idx + 1) % seq.length; return; }
     }
   }
+  // Lutas dos Planos com skills escolhidas: usa as teclas da sequência (na ordem, pulando as em recarga).
+  // Enquanto todas estão em recarga o Auto do jogo cuida do turno; assim que uma volta, o Auto desliga e ela é usada.
+  const lutaDePlanos = j => { try { const a = j.cenaCeu; return !!(a && a.raiz && a.raiz.name === 'planos'); } catch (_) { return false; } };
+  const carregada = it => it && it.visible !== false && it._data && !it.emCd && !it.trancado;
+  function rotacaoPlanos(j, c, seq) {
+    const r = c.__lrPlanos || (c.__lrPlanos = { i: 0, ult: 0 });
+    const itens = seq.map(k => itemDaTecla(c.hud, k));
+    const algumaPronta = itens.some(carregada);
+    if (!algumaPronta) { if (!c.auto && typeof c.definirAuto === 'function' && (!c.permiteAuto || c.permiteAuto())) c.definirAuto(true); return; }
+    if (c.auto) c.definirAuto(false);
+    if (!c.liberada || Date.now() - r.ult < 900 || !minhaVez(c.hud)) return;
+    for (let n = 0; n < seq.length; n++) {
+      const idx = (r.i + n) % seq.length; const it = itens[idx];
+      if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); r.i = (idx + 1) % seq.length; return; }
+    }
+  }
   // Ressuscitar na hora no chefão = botão "Batalhar" + "não alertar mais" + OK (paga com diamantes/vinculados) e volta ao chefão
   setInterval(() => {
     for (const f of document.querySelectorAll('iframe')) {
@@ -806,6 +822,7 @@
         }
         // Chefão Global com sequência de skills (sem Auto): uma sequência no modo personagem e outra no modo pet
         if (lutaDeChefe(j) && cc(idc, 'chefeModo') === 'rotacao') { rotacaoChefe(j, c); continue; }
+        if (lutaDePlanos(j)) { const sp = teclasDe(cc(idc, 'planosTeclas')); if (sp.length) { rotacaoPlanos(j, c, sp); continue; } }
         if (cc(idc, 'autoLuta') === false || c.auto) continue;
         if (typeof c.definirAuto === 'function' && (!c.permiteAuto || c.permiteAuto())) { c.definirAuto(true); console.info('[painelLR] Auto ligado na luta', j.jogador && j.jogador.apelido); }
       } catch (_) {}
@@ -2028,6 +2045,7 @@
           const custo = d - desconhecidos * 0.6 + (preferir ? preferir(x, y, Wd, Hd) : 0);
           if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
         }
+        if (!melhor && opcoes.semJulgar) throw new Error('piso todo visto');
         if (!melhor) {
           // caminho fechado: luta com o julgamento mais perto que abre passagem (só nesse caso)
           const js = grade().filter(c => [2, 14].includes(tipoEv(c)))   // julgamento ou protetor
@@ -2046,6 +2064,22 @@
         await dorme(60);
       }
       throw new Error('exploração não terminou');
+    }
+    // Opção "Conquistar protetores": antes de sair de um piso, procura o Protetor dele e luta (derrotar = ocupar a camada).
+    // Uma vez por piso; se o piso não tem protetor (ou já foi conquistado), desiste sem gastar muita energia.
+    const pisosProtetor = new Set();
+    async function protetorDoPiso() {
+      if (!opt.protetor || cena() !== 'planos') return;
+      const lid = W().layerId | 0; if (!lid || pisosProtetor.has(lid)) return;
+      pisosProtetor.add(lid);
+      let p = null;
+      try { p = await explorarAte([14], 160, null, { semTesouros: true, semJulgar: true }); }
+      catch (e) { if (/parado/.test(e.message)) throw e; log('piso', lid % 100, 'sem protetor à vista (' + e.message + ')'); return; }
+      if (!p) return;
+      log('protetor do piso', lid % 100 + ':', nomeEv(p), 'em', p.x, p.y);
+      await pisarEm(p);
+      if (cena() === 'batalha' || await esperarCena('batalha', 4000)) await depoisDaLuta();
+      log('✔ protetor do piso', lid % 100, 'derrotado');
     }
     async function esperarCena(n, ms = 300000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (cena() === n) return true; await dorme(ms <= 1000 ? 50 : 200); } return cena() === n; }
     async function pisar(c) { await pisarEm(c); await dorme(250); }
@@ -2075,6 +2109,7 @@
 
     // sala do olho: varre e coleta os baús (prata, tesouros perdidos…) e só então devolve a mina
     async function minaDaSalaDoOlho() {
+      await protetorDoPiso();
       const mina = await explorarAte([P.EV.MINA], 120, null, { comTesouros: true, varrer: true });
       // um último olhar: baú que apareceu no caminho
       const resta = grade().filter(c => TESOUROS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId));
@@ -2086,6 +2121,7 @@
       const base = plano.planesId * 100;
       await entrar(plano.planesId, base + 1);
       log('explorando o 1º piso do plano', plano.planesId);
+      await protetorDoPiso();
       const olho = await explorarAte(TRANSMISSORES.olho);
       log('olho em', olho.x, olho.y); await pisar(olho);
       for (let i = 0; i < 60 && W().layerId !== base + 3; i++) await dorme(100);
@@ -2135,6 +2171,7 @@
     async function usarTransmissor(tipos, nome) {
       const antes = W().layerId;
       const pref = tipos.some(t => [61, 71].includes(t)) ? preferirBaixo : tipos.includes(91) ? preferirPertoDaBase : null;
+      await protetorDoPiso();
       const t = await explorarAte(tipos, 400, pref);
       log(nome, 'em', t.x, t.y);
       await pisarEm(t);
@@ -2144,6 +2181,7 @@
       log('agora na camada', W().layerId);
     }
     async function pegarChave(precisa = 1) {
+      await protetorDoPiso();
       for (let tent = 0; tent < 3 * precisa && !((W().goldKeyCount | 0) >= precisa); tent++) {
         const bicho = await explorarAte([1], 400);
         log('bicho da chave:', nomeEv(bicho), 'em', bicho.x, bicho.y);
@@ -2153,6 +2191,7 @@
       if (!((W().goldKeyCount | 0) >= precisa)) throw new Error('não conseguiu ' + (precisa > 1 ? 'as ' + precisa + ' chaves' : 'a chave') + ' de ouro');
     }
     async function ocuparMinaDoOlho(baseOlho) {
+      await protetorDoPiso();
       const o = await explorarAte([8]); log('olho em', o.x, o.y); await pisarEm(o);
       for (let i = 0; i < 60 && W().layerId !== baseOlho; i++) await dorme(100);
       await dorme(500);
@@ -2624,7 +2663,8 @@
       ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
       <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
-      <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'derrotar o Protetor de cada piso para ocupar a camada')}</div>
+      <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'em cada piso que passar, procura o Protetor e luta com ele antes de seguir (derrotar = ocupar a camada)')}
+        <div class="campo"><div>Skills nas lutas dos Planos${marca('planosTeclas')}<br><small style="color:var(--mut)">teclas do atalho na ordem (1-5, Q, E, R, F, Z, X). Usa a próxima que não está em recarga; com todas em recarga, o Auto faz o turno. Vazio = só Auto</small></div><input data-c="planosTeclas" value="${esc(vc('planosTeclas') || '')}" placeholder="ex.: q, 2" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
       ${blocoCelular()}${blocoAtualizacao()}
       ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(APP.versao || '')}${infoAtu() && infoAtu().painel !== infoAtu().app ? ' · painel v' + esc(infoAtu().painel) : ''}</p>` : ''}`;

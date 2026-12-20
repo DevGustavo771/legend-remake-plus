@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.9",
+    "versao": "1.17.10",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "0ebf199f7c99c3a3c325ebf140467841f91c64dcd9b4e150055d33c2edb3a02a",
-    "novidades": "Campo de Batalha: confirma sozinho a entrada sem ganhos (depois do limite de lucro do dia) e segue os horários do evento (01h, 02h, 06h, 07h, 13h, 15h, 17h, 18h, 19h e 20h, por 30 min)."
+    "sha256": "f838a576c23df80bb89a7dc7a3eeb8fa3e6b683fd9b00c72782bbc5b474af507",
+    "novidades": "Planos: com \"Conquistar protetores\" ligado, procura e derrota o Protetor de cada piso que passar. Nova opção \"Skills nas lutas dos Planos\": escolha as teclas das skills que o bot usa nessas lutas (com todas em recarga, o Auto faz o turno)."
   },
   "launcher": {
     "versao": "1.17.0",
