@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -806,7 +806,15 @@
     for (const f of document.querySelectorAll('iframe')) {
       try {
         const j = jogoSync(f); const c = j && j.cena;
-        if (!c || !c.raiz || c.raiz.name !== 'batalha' || c.acabou) continue;
+        if (!c || !c.raiz || c.raiz.name !== 'batalha') continue;
+        // Planos: com o resultado já recebido do servidor, volta ao mapa logo (sem esperar a animação/tela final da luta,
+        // que segurava uns 5 s em cada batalha). É o mesmo "voltar" que o jogo usa quando o resultado chega cedo.
+        if (c.resultado && lutaDePlanos(j) && cc(j.jogador && j.jogador.id, 'planosVoltaRapida') !== false && typeof c.voltar === 'function' && !c.__lrVoltou) {
+          if (!c.__lrResT) c.__lrResT = Date.now();
+          else if (Date.now() - c.__lrResT > 700) { c.__lrVoltou = true; try { const v = c.voltar.bind(c); c.voltar = () => {}; v(); console.info('[painelLR] planos: luta encerrada, voltando ao mapa', j.jogador && j.jogador.apelido); } catch (e) { console.warn('[painelLR] planos: voltar', e); } }
+          continue;
+        }
+        if (c.acabou) continue;
         const pvp = c.prep && c.prep.battleType === 10;   // salas de Arena/Coliseu
         const idc = j.jogador && j.jogador.id; const seq = String(cc(idc, 'aberturaTeclas') || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
         if (pvp && cc(idc, 'aberturaPvp') !== false && seq.length) {
@@ -2072,13 +2080,20 @@
       if (!opt.protetor || cena() !== 'planos') return;
       const lid = W().layerId | 0; if (!lid || pisosProtetor.has(lid)) return;
       pisosProtetor.add(lid);
+      // o Protetor fica sempre do lado do castelo (esquerda ou direita) ou um pouco abaixo dele:
+      // explora primeiro ali e desiste quando essa área já foi toda vista sem protetor
+      const castelo = () => grade().find(c => tipoEv(c) === 998);
+      const pertoDoCastelo = (x, y) => { const b = castelo(); if (!b) return 0; const dx = Math.abs(x - b.x), dy = y - b.y; return dx * 0.7 + (dy < 0 ? -dy * 3 : dy * 0.9); };
+      const areaVista = () => { const b = castelo(); if (!b) return false; const [Wd, Hd] = tamanho();
+        for (let y = b.y - 1; y <= b.y + 4; y++) for (let x = b.x - 5; x <= b.x + 5; x++) { if (x < 0 || y < 0 || x >= Wd || y >= Hd) continue; if (!celula(x, y)) return false; }
+        return !grade().some(c => tipoEv(c) === 14); };
       let p = null;
-      try { p = await explorarAte([14], 160, null, { semTesouros: true, semJulgar: true }); }
+      try { p = await explorarAte([14], 160, pertoDoCastelo, { semTesouros: true, semJulgar: true, parar: areaVista }); }
       catch (e) { if (/parado/.test(e.message)) throw e; log('piso', lid % 100, 'sem protetor à vista (' + e.message + ')'); return; }
-      if (!p) return;
+      if (!p) { log('piso', lid % 100, 'sem protetor perto do castelo'); return; }
       log('protetor do piso', lid % 100 + ':', nomeEv(p), 'em', p.x, p.y);
-      await pisarEm(p);
-      if (cena() === 'batalha' || await esperarCena('batalha', 4000)) await depoisDaLuta();
+      await pisarEm(p);   // a luta e a carta já são tratadas aqui dentro (chegar → depoisDaLuta)
+      if (cena() === 'batalha') await depoisDaLuta();
       log('✔ protetor do piso', lid % 100, 'derrotado');
     }
     async function esperarCena(n, ms = 300000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (cena() === n) return true; await dorme(ms <= 1000 ? 50 : 200); } return cena() === n; }
@@ -2109,7 +2124,6 @@
 
     // sala do olho: varre e coleta os baús (prata, tesouros perdidos…) e só então devolve a mina
     async function minaDaSalaDoOlho() {
-      await protetorDoPiso();
       const mina = await explorarAte([P.EV.MINA], 120, null, { comTesouros: true, varrer: true });
       // um último olhar: baú que apareceu no caminho
       const resta = grade().filter(c => TESOUROS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId));
@@ -2121,7 +2135,7 @@
       const base = plano.planesId * 100;
       await entrar(plano.planesId, base + 1);
       log('explorando o 1º piso do plano', plano.planesId);
-      await protetorDoPiso();
+      await protetorDoPiso();   // sempre: mesmo que o plano seja excluído depois por não ter mina elite
       const olho = await explorarAte(TRANSMISSORES.olho);
       log('olho em', olho.x, olho.y); await pisar(olho);
       for (let i = 0; i < 60 && W().layerId !== base + 3; i++) await dorme(100);
@@ -2214,6 +2228,7 @@
       // ponto de partida: o piso mais alto da cadeia já liberado
       let atual = 1; for (const n of L.cadeia) if (ativo(n)) atual = n;
       const chavesFaltando = L.ouro.filter(n => pos(n) >= pos(atual)).length;
+      if (opt.protetor && !pisosProtetor.has(b + 1)) { await irCamada(b + 1); await protetorDoPiso(); }
       if (chavesFaltando > (W().goldKeyCount | 0)) {
         await irCamada(b + 1);
         await usarTransmissor([91], 'transmissor secundário');
@@ -2247,7 +2262,7 @@
       throw new Error('não chegou ao piso ' + alvo);
     }
 
-    return { completar, subirAte, layout, nPisosDe, TIPOS_PLANO, abrirPlano, irCamada, usarTransmissor, pegarChave, lista, abrirPlanoMedio, piso1, excluir, buscarElite, entrar, sair, explorarAte, bfs, W, grade, tipoEv, nomeEv, pisarEm, depoisDaLuta, log, julgamentos: () => julgamentosLutados };
+    return { completar, subirAte, nomePlano: pl => (P.tplPlano && (P.tplPlano(j, pl.planesTempId) || {}).PlanesName) || ('plano ' + pl.planesId), layout, nPisosDe, TIPOS_PLANO, abrirPlano, irCamada, usarTransmissor, pegarChave, lista, abrirPlanoMedio, piso1, excluir, buscarElite, entrar, sair, explorarAte, bfs, W, grade, tipoEv, nomeEv, pisarEm, depoisDaLuta, log, julgamentos: () => julgamentosLutados };
   };
 
   // ---------- Bot de Planos (atual, baixo, médio ou grande — escolhido no painel) ----------
@@ -2256,13 +2271,22 @@
     const j = c.jogo; const P = await importar(c, 'castelo/planos_modelo.js');
     const B = await criarBotPlanos(j, P, { protetor: !!cc(c, 'protetor'), parado: () => !!(c.ativo && !c.ativo()), log: (...a) => { status(c, 'Planos: ' + a.join(' ')); console.info('[botPlanos]', c.nome, ...a); } });
     const ENERGIA_MIN = 1;     // só para quando a essência zerar
+    let erros = 0;
     while (ativo()) {
       if ((j.planos.energyLeft | 0) < ENERGIA_MIN) { status(c, `Planos: essência baixa (${j.planos.energyLeft}) — parado`); break; }
       const lista = await B.lista();
       const ativa = (pl, n) => (pl.planesLayerList || []).some(l => l.layerId === pl.planesId * 100 + n && l.isActived);
       const pendente = lista.find(pl => { const L = B.layout(B.nPisosDe(pl)); return ativa(pl, 3) && L.olhos.some(o => !ativa(pl, o.sala)); });
+      const semOlho = !pendente && lista.find(pl => !ativa(pl, 3));   // parou antes de ocupar a mina do olho do 1º piso
       const tipo = cc(c, 'planosTipo') || 'medio';
       try {
+        if (semOlho) {
+          status(c, `Planos: retomando o ${B.nomePlano(semOlho)} pelo 1º piso`);
+          const exigir = cc(c, 'planosElite') !== false;
+          const r = await B.piso1(semOlho, !exigir);
+          if (r !== 'elite' && exigir) { await B.excluir(semOlho.planesId); erros = 0; continue; }
+          await B.completar(semOlho.planesId); placar(c).v++; erros = 0; await B.sair(); continue;
+        }
         const NOME_N = { 5: 'atual', 11: 'baixo/médio', 17: 'grande' }; const NOME_T = { atual: 'atual', baixo: 'baixo', medio: 'médio', grande: 'grande' };
         if (pendente) {
           const n = B.nPisosDe(pendente); const nome = (P.tplPlano && (P.tplPlano(j, pendente.planesTempId) || {}).PlanesName) || ('plano ' + (NOME_N[n] || ''));
@@ -2271,7 +2295,12 @@
         }
         else if (lista.length < (j.planos.maxPlanesCount || 2)) { status(c, 'Planos: abrindo plano ' + NOME_T[tipo]); const pl = await B.buscarElite(6, tipo, cc(c, 'planosElite') !== false); await B.completar(pl.planesId); placar(c).v++; }
         else { status(c, 'Planos: todas as vagas de plano já estão completas'); break; }
-      } catch (e) { status(c, 'Planos: ' + e.message); break; }
+        erros = 0;
+      } catch (e) {
+        if (/parado/.test(e.message) || ++erros >= 3) { status(c, 'Planos: ' + e.message); break; }
+        status(c, `Planos: ${e.message} — tentando de novo (${erros}/2)`); console.warn('[botPlanos]', c.nome, e);
+        try { await B.sair(); } catch (_) {} await dorme(2000); continue;
+      }
       await B.sair();
     }
     try { await B.sair(); } catch (_) {}
@@ -2663,7 +2692,7 @@
       ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
       <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
-      <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'em cada piso que passar, procura o Protetor e luta com ele antes de seguir (derrotar = ocupar a camada)')}
+      <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'em cada piso que passar, procura o Protetor (do lado do castelo ou um pouco abaixo) e luta com ele antes de seguir')}${sw('planosVoltaRapida', 'Voltar rápido das lutas', 'assim que o resultado da luta chega, volta ao mapa sem esperar a tela final (uns 5 s a menos por luta)')}
         <div class="campo"><div>Skills nas lutas dos Planos${marca('planosTeclas')}<br><small style="color:var(--mut)">teclas do atalho na ordem (1-5, Q, E, R, F, Z, X). Usa a próxima que não está em recarga; com todas em recarga, o Auto faz o turno. Vazio = só Auto</small></div><input data-c="planosTeclas" value="${esc(vc('planosTeclas') || '')}" placeholder="ex.: q, 2" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
       ${blocoCelular()}${blocoAtualizacao()}
