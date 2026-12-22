@@ -1430,7 +1430,7 @@
     const fim = Date.now() + 25 * 60000;
     // dentro da campanha o jogo usa o id do MAPA (ex.: 2091, 2092), não o da campanha (9000)
     const campDoMapa = cz => { try { const t = sl.campanhas.templateDoMapa(cz.mapaId, j.dados); return t ? +t.CampaignId : 0; } catch (_) { return 0; } };
-    let falhasSala = 0, ultAlvo = null, ultVisita = 0, ultMapa = 0, iniciei = false, entrou = false, terminou = false, cartaPedida = false, semAlvoDesde = 0;
+    let falhasSala = 0, ultAlvo = null, ultVisita = 0, ultMapa = 0, iniciei = false, entrou = false, terminou = false, cartaPedida = false, semAlvoDesde = 0, ocupadoDesde = 0, posAntes = '', posDesde = Date.now();
     while (ativo() && Date.now() < fim) {
       const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
       const cn = cena(j);
@@ -1465,6 +1465,31 @@
         // onde cheguei neste mapa: o jogo usa isso para saber qual portal é a SAÍDA (só grava quando o auto-dirigir dele roda)
         if (ultMapa !== (cz.mapaId | 0) && eu.pronto !== false) { const viuChegar = ultMapa || iniciei; ultMapa = cz.mapaId | 0; if (viuChegar) ad._nascer = { mapa: ultMapa, x: eu.x, y: eu.y }; }
         const vivo = eu.estado !== 1 && eu.estado !== 3;
+        // "ocupado" (janela aberta por cima, diálogo de NPC, alvo de baú preso): o jogo não deixa andar — antes o bot
+        // ficava parado aqui sem avisar. Depois de alguns segundos, fecha o que estiver atrapalhando.
+        const ocupado = vivo && eu.parado && ad._ocupado();
+        if (ocupado) {
+          if (!ocupadoDesde) ocupadoDesde = Date.now();
+          const camada = j.fabrica && j.fabrica.camadaJanelas; const abertas = [];
+          if (camada && camada.numChildren) for (let k = 0; k < camada.numChildren; k++) { const w = camada.getChildAt(k); if (w && w.visible) abertas.push(w); }
+          const nomes = abertas.map(w => (w.titleText || (w.constructor && w.constructor.name) || 'janela')).join(', ');
+          status(c, `Multiplayer: esperando — ${cz.janelaDialogo ? 'diálogo aberto' : cz._coleta ? 'coletando' : cz.bauAlvo ? 'indo a um baú' : 'janela aberta: ' + nomes}`);
+          if (Date.now() - ocupadoDesde > 6000) {
+            ocupadoDesde = Date.now();
+            try { if (cz.janelaDialogo && !cz.janelaDialogo.destroyed) cz.janelaDialogo.fechar ? cz.janelaDialogo.fechar() : cz.janelaDialogo.destroy(true); } catch (_) {}
+            try { if (cz.bauAlvo) cz.bauAlvo = null; } catch (_) {}
+            for (const w of abertas) { try { if (typeof w.dispose === 'function') w.dispose(); else if (typeof w.close === 'function') w.close(); else w.visible = false; } catch (_) {} }
+            console.info('[painelLR] multiplayer: fechei o que travava o mapa', nomes);
+          }
+          await dorme(1000); continue;
+        }
+        ocupadoDesde = 0;
+        // parado no mesmo lugar sem andar por muito tempo, com alvo: tenta de novo e, se não sair, usa o outro portal / próximo alvo
+        if (vivo && eu.parado) {
+          const pos = Math.round(eu.x) + ',' + Math.round(eu.y);
+          if (pos !== posAntes) { posAntes = pos; posDesde = Date.now(); }
+          else if (Date.now() - posDesde > 25000) { posDesde = Date.now(); ultAlvo = null; ultVisita = 0; try { cz.noSelecionado = null; } catch (_) {} console.info('[painelLR] multiplayer: parado há 25 s, repetindo o alvo'); }
+        }
         if (vivo && eu.parado && !ad._ocupado()) {
           let alvo = ad._alvo();
           if (!alvo) {

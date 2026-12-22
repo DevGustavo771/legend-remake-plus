@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.13",
+    "versao": "1.17.14",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "9f601ab0a692d9e6d7822d4377bdb8b58c41cc216efeaf95b908a11826df97ef",
-    "novidades": "Novo Guarda-roupa de moda na janela Modas → Ver Moda: 5 conjuntos por conta, com Salvar (o que está no boneco) e Vestir (troca tudo de uma vez). Planos: espera 1,4 s depois da luta antes de voltar ao mapa."
+    "sha256": "831e33c3b453351e4e13e7c463a5475ce6c3980f9168376b7e014815fd5f5e7c",
+    "novidades": "Multiplayer: não fica mais parado no mapa quando há uma janela, diálogo ou baú segurando o personagem — mostra o motivo no status e libera depois de alguns segundos; se ficar 25 s no mesmo lugar, escolhe o alvo de novo."
   },
   "launcher": {
     "versao": "1.17.0",
