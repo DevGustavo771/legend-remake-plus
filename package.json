@@ -1,7 +1,7 @@
 {
   "name": "legend-remake-plus",
   "productName": "Legend Remake Plus",
-  "version": "1.17.14",
+  "version": "1.18.0",
   "description": "Launcher do Legend Remake com automações (diárias, arena/coliseu, chefão, arredores, campanha, bot de planos), contador de minas e troca de visual.",
   "main": "src/main.js",
   "scripts": {

@@ -787,6 +787,124 @@
     }
   }
   // =====================================================================
+  // Fama (posto atual, quanto falta para o próximo, fama do dia) — tabela UpGradeTempInfo Types 14, como a ficha do jogo
+  // =====================================================================
+  let famaTabela = null;
+  async function carregarFama(j) {
+    if (famaTabela) return famaTabela;
+    try { const t = await j.dados.tabela('UpGradeTempInfo'); famaTabela = (Array.isArray(t) ? t : Object.values(t || {})).filter(x => +x.Types === 14).sort((a, b) => +b.Data - +a.Data); } catch (_) {}
+    return famaTabela;
+  }
+  function famaDe(j) {
+    const jg = j && j.jogador; if (!jg) return null;
+    const f = jg.fama | 0; const tab = famaTabela || [];
+    const i = tab.findIndex(x => f >= +x.Data);
+    const atual = i >= 0 ? tab[i] : null, prox = i > 0 ? tab[i - 1] : i < 0 && tab.length ? tab[tab.length - 1] : null;
+    return { fama: f, atual: atual ? `${atual.TemplateName || 'Posto'}${atual.Grades != null ? ' ' + (+atual.Grades + 1) : ''}` : '—', falta: prox && +prox.Data > f ? +prox.Data - f : 0, prox: prox && +prox.Data > f ? `${prox.TemplateName || ''}${prox.Grades != null ? ' ' + (+prox.Grades + 1) : ''}` : '', pct: prox && +prox.Data > f ? Math.max(0, Math.min(100, Math.round((f - (atual ? +atual.Data : 0)) * 100 / (+prox.Data - (atual ? +atual.Data : 0))))) : 100, dia: jg.famaDia | 0, diaMax: jg.famaDiaMax | 0 };
+  }
+  function blocoFama() {
+    const linhas = [];
+    for (const f of document.querySelectorAll('iframe')) {
+      const j = jogoSync(f); if (!j || !j.jogador) continue;
+      if (!famaTabela) carregarFama(j).then(() => { if (['pvp', 'campo'].includes(secao)) desenharSecao(); });
+      const x = famaDe(j); if (!x) continue;
+      linhas.push(`<div style="margin-top:8px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(j.jogador.apelido || '#' + j.jogador.id)}</b><small style="color:var(--mut)">${esc(x.atual)}</small></div>
+        <div style="height:6px;background:#0f1117;border-radius:4px;margin:5px 0;overflow:hidden"><div style="width:${x.pct}%;height:100%;background:linear-gradient(90deg,#d9892b,#f6c75e)"></div></div>
+        <small style="color:var(--mut)">${x.fama.toLocaleString('pt-BR')} de fama${x.falta ? ` · faltam <b style="color:var(--tx)">${x.falta.toLocaleString('pt-BR')}</b> para ${esc(x.prox)}` : ' · posto máximo'}${x.diaMax ? ` · hoje ${x.dia.toLocaleString('pt-BR')}/${x.diaMax.toLocaleString('pt-BR')}` : ''}</small></div>`);
+    }
+    return linhas.length ? `<div class="card"><h3>Fama</h3><small style="color:var(--mut)">a mesma fama sobe na Arena, no Coliseu e no Campo de Batalha</small>${linhas.join('')}</div>` : '';
+  }
+
+  // =====================================================================
+  // Relatório de ganhos: ouro, experiência e itens das lutas (resultado 4103) e das varreduras (4425), por conta e por dia
+  // =====================================================================
+  const GANHOS_CHAVE = id => 'painelLR_ganhos_' + id;
+  const ganhosSessao = new Map();   // desde que o launcher abriu
+  function ganhosLer(id) { try { return JSON.parse(localStorage[GANHOS_CHAVE(id)] || '{}'); } catch (_) { return {}; } }
+  function somarGanho(j, ouro, xp, itens, origem) {
+    const id = j.jogador.id | 0; if (!id || (!ouro && !xp && !(itens && itens.length))) return;
+    const dia = diaJogo(); const tudo = ganhosLer(id);
+    { const ks = Object.keys(tudo); if (!tudo[dia]) while (ks.length >= 7) delete tudo[ks.shift()]; }   // guarda os últimos 7 dias
+    const somar = g => { g.ouro = (g.ouro || 0) + (ouro | 0); g.xp = (g.xp || 0) + (xp | 0); g.itens = g.itens || {}; for (const it of itens || []) if (it.templateId) g.itens[it.templateId] = (g.itens[it.templateId] || 0) + (it.count | 0); g.fontes = g.fontes || {}; g.fontes[origem] = (g.fontes[origem] || 0) + 1; };
+    const d = tudo[dia] || (tudo[dia] = {}); somar(d);
+    try { localStorage[GANHOS_CHAVE(id)] = JSON.stringify(tudo); } catch (_) {}
+    const ss = ganhosSessao.get(id) || {}; somar(ss); ss.nome = j.jogador.apelido; ganhosSessao.set(id, ss);
+    if (secao === 'ganhos') desenharSecao();
+  }
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); if (!j || !j.jogador || !j.socket || j.__lrGanhosSock === j.socket) continue;
+        j.__lrGanhosSock = j.socket; const vistosMopup = new Set();
+        j.socket.ao(4103, pk => { try { const m = pk.msg; somarGanho(j, m.int(10), m.int(3), m.subs(7).map(x => ({ templateId: x.int(1), count: x.int(2) })), 'lutas'); } catch (_) {} });
+        j.socket.ao(4425, pk => {
+          try {
+            for (const r of pk.msg.subs(1)) {
+              const chave = [r.int(1), r.int(5), r.int(8), r.int(9), r.int(10), r.int(6)].join(':'); if (vistosMopup.has(chave)) continue; vistosMopup.add(chave);
+              somarGanho(j, r.int(3), r.int(4), r.subs(7).map(x => ({ templateId: x.int(1), count: x.int(2) })), 'varredura');
+            }
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
+  }, 1000);
+  function nomeItem(j, id) { try { const t = j && j.mochila && j.mochila.template && j.mochila.template(+id); return (t && t.TemplateName) || 'Item ' + id; } catch (_) { return 'Item ' + id; } }
+  function blocoGanhos() {
+    const jogos = new Map(); for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && j.jogador) jogos.set(j.jogador.id | 0, j); }
+    const qualquer = [...jogos.values()][0];
+    const lista = (g, j) => { const its = Object.entries(g.itens || {}).sort((a, b) => b[1] - a[1]); return its.length ? its.slice(0, 40).map(([id, n]) => `<div class="mina" style="padding:4px 0"><i style="font-style:normal;color:var(--mut)">×${(+n).toLocaleString('pt-BR')}</i><div>${esc(nomeItem(j || qualquer, id))}</div></div>`).join('') + (its.length > 40 ? `<small style="color:var(--mut)">+${its.length - 40} itens</small>` : '') : '<small style="color:var(--mut)">nenhum item</small>'; };
+    const resumo = g => `<div style="display:flex;gap:14px;flex-wrap:wrap;margin:6px 0"><span>🪙 <b>${(g.ouro || 0).toLocaleString('pt-BR')}</b> ouro</span><span>✨ <b>${(g.xp || 0).toLocaleString('pt-BR')}</b> exp.</span><span style="color:var(--mut)">${Object.entries(g.fontes || {}).map(([k, v]) => v + ' ' + k).join(' · ')}</span></div>`;
+    const ids = new Set([...jogos.keys(), ...ganhosSessao.keys()].filter(id => ganhosSessao.has(id) || (ganhosLer(id)[diaJogo()] || {}).fontes));
+    const cards = [...ids].map(id => {
+      const j = jogos.get(id); const hoje = (ganhosLer(id)[diaJogo()]) || {}; const ses = ganhosSessao.get(id) || {};
+      const nome = (j && j.jogador.apelido) || ses.nome || '#' + id;
+      return `<div class="card"><h3>${esc(nome)}</h3><div class="rot">Hoje</div>${resumo(hoje)}<details><summary style="cursor:pointer;color:var(--mut)">itens de hoje (${Object.keys(hoje.itens || {}).length})</summary>${lista(hoje, j)}</details>
+        <div class="rot" style="margin-top:10px">Desde que abriu o launcher</div>${resumo(ses)}<details><summary style="cursor:pointer;color:var(--mut)">itens (${Object.keys(ses.itens || {}).length})</summary>${lista(ses, j)}</details></div>`;
+    }).join('');
+    return `<div class="card"><h3>Relatório de ganhos</h3><p>Ouro, experiência e itens que o servidor informou nas <b>lutas</b> (inclusive Planos, Diárias e Campo) e nas <b>varreduras</b> (Labirinto, Abismo, Torre). Ganhos que não chegam como resultado de luta ou varredura (baús, compras, recompensas de missão) não entram.</p></div>` + (cards || '<div class="vazio">Nada registrado ainda — conta a partir da próxima luta ou varredura.</div>');
+  }
+
+  // =====================================================================
+  // Apoiar o projeto (Pix). O código "copia e cola" e o QR Code são gerados na hora de publicar a versão.
+  // =====================================================================
+  const PIX = { copiaECola: '00020126580014br.gov.bcb.pix013659f62a3d-dd72-40af-b29d-2652cf58aae45204000053039865802BR5905Oddys6006BRASIL62070503***63045E9C', qrPng: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUoAAAFKAQAAAABTUiuoAAAC+ElEQVR42u1bQY4jMQhE6wf0k/x1P8kPsMQ2VYUnl5XmupBWMuokvkBDUQWM+W+vZd+j36Nljy57r0ef3/fA3bE5dvx64ue4+WO/vv6no0arz+NGk/d8TR57widh/nnomcoegJkLtofhrx9eq+kHj/tlTwsPvOYjIybsdd+4ed3SxgPIeqYDr0iKEd/U94DTTJvwQySC4uH1xuMdcAC1YJ1/verXAtXBN+Aj8pEIkRdIBN8/B2rjQJSAQD8L8P+kByiOrIy1s4BQEOUvuFB8jAAAOzosDdWRMJ5yPH1avRD/E+DgZAW1cSAIMJB/OF+B/J8hgZvyOLDOBwyGH7Z0AQriKl8LqAiICfRAxACYISTSLJ8FAv8ggXjoEflGmjSQEcWRMLAOloIA4O9UGOw4M4pzwih81xvQAnjo2xgAwZSqxwDMpCqECtiWfgAOsCDW9kCaiUQwz9ZQqCTAYIcsIP9PURyGQxrMC4/VOeFNgcWmEEOC6X868IFIfFU9o+1UQ2wbAg2q4wButhqkaT79sDpUQyYC8t1R+9Qf8NRE9XFgq1c8fvpFkkiZGqs6K048BDdmn9CgCyiOyusC4gDbYuMOidQfgFZ6yvOBJAPQyEZKrNaQ30io3CUTATDywGyLqWt06seApqXsFCEppssPFErsGdZWRs7IVwVEY0Q9ohZzQ02IGPZgRBobUR6OBrWAgyHKATLAOz0nODTIgpWtIRWFCwscp5bvD2SrcHFzgEjIGCA4NFDH0sIaHD+sj4uo2IAPSAyyQWpaHcmCyHZB+dnxzrkhwJ/BcLJ/zpFBcV0ANTRyiKx5GfKCdNGb9Ak3zXc2iiGIOFKf9XdIHm0Pkg8kAXDtEphZg7khJ0cIe+0OabdKPSJvsEdE9mtZCqWVuEpUXh3fBRKODgmGOS9YHWLg7hNSHV96cBfJTpuNyo/ZMZWyikJ5ZUQPsDdIXkRMsFykabJbPjAytmyTaossfdJhp5QKiEqQetm0Q+I9dkq//47yPdr26F9hwm+sd9jAcAAAAABJRU5ErkJggg==', nome: 'Oddys' };
+  function blocoApoio() {
+    if (!PIX.copiaECola) return `<div class="card"><h3>Apoiar o projeto</h3><p>Em breve.</p></div>`;
+    return `<div class="card" style="text-align:center"><h3>Apoie o Legend Remake Plus</h3>
+      <p>O launcher é e vai continuar grátis. Se ele te ajuda e você quiser apoiar o desenvolvimento, qualquer valor via Pix é bem-vindo. Totalmente opcional.</p>
+      ${PIX.qrPng ? `<img src="${PIX.qrPng}" alt="QR Code Pix" style="width:220px;height:220px;background:#fff;padding:10px;border-radius:12px;margin:8px auto;display:block">` : ''}
+      ${PIX.nome ? `<small style="color:var(--mut)">Recebedor: ${esc(PIX.nome)}</small>` : ''}
+      <textarea readonly style="width:100%;margin-top:10px;height:70px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font:12px monospace;resize:none">${esc(PIX.copiaECola)}</textarea>
+      <div class="linha" style="justify-content:center;margin-top:8px"><button class="btn" data-acao="copiarPix">Copiar código Pix</button></div>
+      <small style="color:var(--mut)">No app do banco: Pix → Pagar com QR Code ou Pix Copia e Cola.</small></div>`;
+  }
+  // =====================================================================
+  // Janela de novidades: aparece uma vez a cada versão do painel
+  // =====================================================================
+  const NOVIDADES = { versao: '1.18.0', itens: [
+    ['Fama', 'Nas abas Arena/Coliseu e Campo de Batalha: seu posto atual, quanto falta para o próximo e a fama do dia, por conta.'],
+    ['Relatório do Campo de Batalha', 'Sequência de vitórias, melhor sequência, tempo médio por luta e um resumo da sessão (lutas, partidas e fama ganha) quando a automação para.'],
+    ['Relatório de ganhos', 'Nova aba com o ouro, a experiência e os itens que cada conta ganhou hoje e desde que abriu o launcher.'],
+    ['Guarda-roupa de moda', 'Em Modas → Ver Moda: salve, nomeie e vista até cinco conjuntos por conta.'],
+    ['Apoie o projeto', 'Gostou do launcher? Na aba Apoiar tem o Pix para quem quiser ajudar. É opcional e o launcher continua grátis.'],
+  ] };
+  function mostrarNovidades(forcar) {
+    try { if (!forcar && localStorage.painelLR_novidades === NOVIDADES.versao) return; } catch (_) { return; }
+    if (document.getElementById('lr-novidades')) return;
+    const fundo = document.createElement('div'); fundo.id = 'lr-novidades';
+    fundo.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:14px/1.45 "Segoe UI",system-ui,sans-serif';
+    fundo.innerHTML = `<div style="width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 80px);overflow:auto;background:#12141b;color:#eee;border:1px solid #3a3d47;border-radius:14px;box-shadow:0 18px 50px #000a">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#191c25;border-bottom:1px solid #2c2f38;position:sticky;top:0"><b style="font-size:17px;border-left:3px solid #e11d2a;padding-left:10px">Novidades · ${esc(NOVIDADES.versao)}</b><button data-x style="background:none;border:0;color:#ccc;font-size:22px;cursor:pointer">×</button></div>
+      ${NOVIDADES.itens.map(([t, d]) => `<div style="padding:12px 18px;border-top:1px solid #20232b"><b style="color:#f6c75e">${esc(t)}</b><div style="color:#c8c8c8;margin-top:3px">${esc(d)}</div></div>`).join('')}
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#191c25;border-top:1px solid #2c2f38"><small style="color:#9aa">Legend Remake Plus</small><button data-x style="background:#bd1422;color:#fff;border:0;border-radius:8px;padding:8px 20px;font-weight:600;cursor:pointer">Entendi</button></div></div>`;
+    const fechar = () => { fundo.remove(); try { localStorage.painelLR_novidades = NOVIDADES.versao; } catch (_) {} };
+    fundo.addEventListener('click', e => { if (e.target === fundo || e.target.closest('[data-x]')) fechar(); });
+    document.addEventListener('keydown', function esc_(e) { if (e.key === 'Escape') { fechar(); document.removeEventListener('keydown', esc_); } });
+    document.body.appendChild(fundo);
+  }
+  setTimeout(() => { try { mostrarNovidades(false); } catch (_) {} }, 4000);
+
+  // =====================================================================
   // Guarda-roupa de moda (dentro da janela Modas → Ver Moda do jogo): 5 conjuntos por conta.
   // "Salvar" guarda a arma, a roupa, o chapéu e a asa que aparecem no boneco (o vestido + o que foi clicado na prévia);
   // "Vestir" põe de volta só as peças que a conta tem no livro de modas — o mesmo envio do botão "Salvar Moda" do jogo.
@@ -1593,9 +1711,9 @@
           const lado = (cn.modelo && cn.modelo.selfSide) || prep.side || 1;
           const ops = (prep.heros || []).filter(h => h && h.side !== lado && h.userId && h.nickName);
           if (!ops.length) continue;   // torre/monstro do mapa: não conta
-          const rec = { t: Date.now(), k: 'luta', contaId: j.jogador.id, conta: j.jogador.apelido, r: null, op: [...new Set(ops.map(h => h.nickName))].slice(0, 3) };
+          const rec = { t: Date.now(), k: 'luta', contaId: j.jogador.id, conta: j.jogador.apelido, r: null, op: [...new Set(ops.map(h => h.nickName))].slice(0, 3) }; const t0 = Date.now();
           const off = j.socket.ao(4103, pk => {
-            try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; }
+            try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; } rec.dur = Math.round((Date.now() - t0) / 1000);
             try { off && off(); } catch (_) {}
             anotarCampo(rec);
           });
@@ -1749,6 +1867,7 @@
     let j = c.jogo; let pediu = 0, fimVisto = 0;
     const novoCtx = () => ({ spawn: null, inimSpawn: [], viuAbertura: new Set(), ignorar: new Map(), porta: null, portaT: 0, naPortaDesde: 0, ronda: null, ultMov: 0, alvoT: 0, morto: false, semCaminho: 0 });
     let ctx = novoCtx(), mapaAtual = 0;
+    const sessao = { ini: Date.now(), fama0: j && j.jogador ? j.jogador.fama | 0 : 0, conta: c.nome, contaId: c.id };
     window.__lrCampoInfo = window.__lrCampoInfo || {};
     try {
     while (ativo()) {
@@ -1786,7 +1905,21 @@
       }
       await dorme(1500);
     }
-    } finally { try { if (j) j.__lrCampoAuto = false; } catch (_) {} }
+    } finally {
+      try { if (j) j.__lrCampoAuto = false; } catch (_) {}
+      try {
+        // relatório da sessão: lutas e partidas deste período + fama ganha
+        const l = histCampo.filter(x => x.contaId === c.id && x.t >= sessao.ini);
+        const r = { ...sessao, fim: Date.now(), v: l.filter(x => x.k === 'luta' && x.r === 'v').length, d: l.filter(x => x.k === 'luta' && x.r === 'd').length,
+          pv: l.filter(x => x.k === 'partida' && x.r === 'v').length, pd: l.filter(x => x.k === 'partida' && x.r === 'd').length,
+          fama: Math.max(0, ((c.jogo && c.jogo.jogador && c.jogo.jogador.fama) | 0) - sessao.fama0) };
+        if (r.v + r.d + r.pv + r.pd > 0) {
+          localStorage['painelLR_campoSessao_' + c.id] = JSON.stringify(r);
+          toast(`Campo de Batalha · ${c.nome}: ${r.v}V ${r.d}D nas lutas, ${r.pv}V ${r.pd}D nas partidas, +${r.fama.toLocaleString('pt-BR')} de fama`);
+          if (secao === 'campo') desenharSecao();
+        }
+      } catch (_) {}
+    }
     status(c, 'Parado');
   }
   function blocoCampo() {
@@ -1794,12 +1927,22 @@
     const contasH = [...new Map(histCampo.map(x => [x.contaId, x.conta])).entries()];
     const est = (id, k, desde) => (() => { const l = histCampo.filter(x => x.contaId === id && x.k === k && x.t >= desde); const v = l.filter(x => x.r === 'v').length, d = l.filter(x => x.r === 'd').length; return { v, d, n: v + d, taxa: v + d ? Math.round(v * 100 / (v + d)) : null }; })();
     const celula = e => `<div style="text-align:center"><div style="font-size:18px;font-weight:800">${e.n}</div>${linhaTaxa(e)}</div>`;
+    const extras = id => {
+      const l = histCampo.filter(x => x.contaId === id && x.k === 'luta' && (x.r === 'v' || x.r === 'd')).sort((a, b) => a.t - b.t);
+      let seq = 0; for (let i = l.length - 1; i >= 0 && l[i].r === 'v'; i--) seq++;
+      let melhor = 0, cur = 0; for (const x of l.filter(x => x.t >= ini)) { cur = x.r === 'v' ? cur + 1 : 0; melhor = Math.max(melhor, cur); }
+      const dur = l.filter(x => x.t >= ini && x.dur > 0).map(x => x.dur); const media = dur.length ? Math.round(dur.reduce((a, b) => a + b, 0) / dur.length) : 0;
+      let ses = null; try { ses = JSON.parse(localStorage['painelLR_campoSessao_' + id] || 'null'); } catch (_) {}
+      const min = ms => { const m = Math.round(ms / 60000); return m >= 60 ? Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; };
+      return `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px"><span>🔥 sequência: <b>${seq}</b></span><span>🏆 melhor hoje: <b>${melhor}</b></span><span>⏱ média por luta: <b>${media ? media + ' s' : '—'}</b></span></div>`
+        + (ses ? `<div style="margin-top:8px;padding:8px 10px;background:#0f1117;border-radius:8px;font-size:13px"><small style="color:var(--mut)">Última sessão · ${new Date(ses.ini).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} (${min(ses.fim - ses.ini)})</small><br>Lutas <b>${ses.v}V · ${ses.d}D</b> · Partidas <b>${ses.pv}V · ${ses.pd}D</b> · Fama <b style="color:#f6c75e">+${(ses.fama || 0).toLocaleString('pt-BR')}</b></div>` : '');
+    };
     const resumo = contasH.map(([id, nome]) => `<div class="card"><b>${esc(nome)}</b>
         <div style="display:grid;grid-template-columns:70px 1fr 1fr;gap:6px 10px;align-items:center;margin-top:8px">
           <span></span><small style="text-align:center;color:var(--mut)">Lutas</small><small style="text-align:center;color:var(--mut)">Partidas</small>
           <small style="color:var(--mut)">Hoje</small>${celula(est(id, 'luta', ini))}${celula(est(id, 'partida', ini))}
           <small style="color:var(--mut)">7 dias</small>${celula(est(id, 'luta', sem))}${celula(est(id, 'partida', sem))}
-        </div></div>`).join('');
+        </div>${extras(id)}</div>`).join('');
     const ult = [...histCampo].sort((a, b) => b.t - a.t).slice(0, 25).map(x => {
       const cor = x.r === 'v' ? 'var(--ok)' : x.r === 'd' ? '#ff8a8f' : 'var(--mut)';
       return `<div class="mina"><i style="color:${cor};font-style:normal;font-weight:800">${x.r === 'v' ? 'V' : x.r === 'd' ? 'D' : '?'}</i><div><small style="color:var(--mut)">${new Date(x.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.k === 'partida' ? '<b>Partida</b>' : 'Luta'} · ${esc(x.conta)}</small>${x.op && x.op.length ? '<br>' + x.op.map(esc).join(', ') : ''}</div></div>`;
@@ -1807,7 +1950,7 @@
     return barraConta() + `<div class="card"><h3>Como joga</h3>
       <div class="campo"><div>Segundos na porta antes de procurar pelo mapa${marca('campoEspera')}<br><small style="color:var(--mut)">se ninguém aparecer na porta da base inimiga nesse tempo, sai caçando pelo mapa e depois volta</small></div><input data-c="campoEspera" type="number" min="0" max="120" value="${vc('campoEspera') ?? 3}" style="width:80px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>
       ${sw('campoRepetir', 'Entrar de novo quando a partida acabar', 'enquanto o evento estiver aberto, mesmo depois das rodadas com ganhos')}</div>
-      <div class="rot">Vitórias e derrotas</div>${resumo || '<div class="vazio">Nada registrado ainda — conta a partir da próxima luta no Campo de Batalha.</div>'}
+      ${blocoFama()}<div class="rot">Vitórias e derrotas</div>${resumo || '<div class="vazio">Nada registrado ainda — conta a partir da próxima luta no Campo de Batalha.</div>'}
       ${ult ? `<div class="rot">Últimos resultados</div>${ult}<div class="linha" style="margin-top:8px"><button class="btn sec" data-limparcampo>Apagar histórico do Campo</button></div>` : ''}`;
   }
   // Labirinto e Abismo: varredura (sweepType 2) até o último andar + acelerar (payType 2 = vinculados)
@@ -2501,6 +2644,8 @@
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
     fazenda: '<path d="M12 21V11"/><path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M4 21h16"/>',
+    ganhos: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
+    apoio: '<path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/>',
     campo: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/><path d="M19 21v-7"/><path d="M19 14h-4"/>',
     multi: '<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5M10 20c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5"/>',
     planos: '<path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 18 9 5 9-5" opacity=".5"/>',
@@ -2519,11 +2664,11 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['visual', 'Visual'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
-    pvp: { titulo: 'Arena / Coliseu automático', desc: 'Cria a sala, entra na fila, luta e repete. O servidor decide Coliseu (09–11 · 21–23) ou Arena (11–13 · 19–21). Para sozinho sem entradas.', modo: 'pvp' },
+    pvp: { titulo: 'Arena / Coliseu automático', desc: 'Cria a sala, entra na fila, luta e repete. O servidor decide Coliseu (09–11 · 21–23) ou Arena (06–08 · 11–13 · 19–21). Para sozinho sem entradas.', modo: 'pvp' },
     chefao: { titulo: 'Chefão Global', desc: 'Pode iniciar antes do horário: espera abrir, entra na hora, luta no Auto (o jogo reentra sozinho a cada morte) e volta ao castelo quando o chefão fecha.', modo: 'chefao' },
     arredores: { titulo: 'Exploração dos Arredores', desc: 'Explora com arqueologia ou astrolábio (escolha abaixo) usando a busca automática do jogo, destrava o personagem quando prende e, no fim, caça os monstros do dia (5 normais, 3 elite, 1 chefão — completa até a meta). Volta ao castelo no fim.', modo: 'arredores' },
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
@@ -2842,7 +2987,7 @@
         <div class="campo"><div>Skills nas lutas dos Planos${marca('planosTeclas')}<br><small style="color:var(--mut)">teclas do atalho na ordem (1-5, Q, E, R, F, Z, X). Usa a próxima que não está em recarga; com todas em recarga, o Auto faz o turno. Vazio = só Auto</small></div><input data-c="planosTeclas" value="${esc(vc('planosTeclas') || '')}" placeholder="ex.: q, 2" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
       ${blocoCelular()}${blocoAtualizacao()}
-      ${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(APP.versao || '')}${infoAtu() && infoAtu().painel !== infoAtu().app ? ' · painel v' + esc(infoAtu().painel) : ''}</p>` : ''}`;
+      <p style="text-align:center;margin:6px 0"><button class="btn sec" data-acao="verNovidades">Ver novidades desta versão</button></p>${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(APP.versao || '')}${infoAtu() && infoAtu().painel !== infoAtu().app ? ' · painel v' + esc(infoAtu().painel) : ''}</p>` : ''}`;
   }
   // ---------- atualização automática (o launcher baixa o painel novo do GitHub; vale ao recarregar) ----------
   const infoAtu = () => { try { return APP && APP.atualizacao ? APP.atualizacao() : null; } catch (_) { return null; } };
@@ -3047,7 +3192,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
@@ -3057,6 +3202,19 @@
   setInterval(desenharMinas, 1000);
   setInterval(() => { if (secao === 'minas') atualizarMinas(); }, 120000);
 
+  // botões de ação dentro das abas (a faixa lateral tem o tratamento dela)
+  corpo.addEventListener('click', e => {
+    const b = e.target.closest('[data-acao]'); if (!b) return;
+    const ac = b.dataset.acao;
+    if (ac === 'copiarPix') {
+      const ok = () => toast('Código Pix copiado. Obrigado pelo apoio!');
+      const manual = () => { const t = corpo.querySelector('textarea'); if (!t) return; t.focus(); t.select(); if (document.execCommand('copy')) ok(); else toast('Não deu para copiar sozinho: o código está selecionado, use Ctrl+C.'); };
+      if (navigator.clipboard) navigator.clipboard.writeText(PIX.copiaECola).then(ok, manual); else manual();
+    } else if (ac === 'verNovidades') mostrarNovidades(true);
+    else if (ac === 'recarregarAtu') { if (modosRodando().length && !confirm('Recarregar agora para usar o painel novo? As automações rodando vão parar.')) return; if (APP && APP.recarregar) APP.recarregar(); }
+    else if (ac === 'baixarLauncher') { if (APP && APP.baixarLauncher) APP.baixarLauncher(); }
+    else if (ac === 'modoBolsa') { if (APP && APP.modoBolsa) { fecharPainelSeCelular(); APP.modoBolsa(true); } }
+  });
   corpo.addEventListener('click', async e => {
     const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-limparcampo],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha],[data-resetconta]'); if (!b) return;
     const recarregar = () => { for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow.location.reload(); } catch (_) {} } };
