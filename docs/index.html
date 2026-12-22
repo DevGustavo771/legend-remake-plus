@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Legend Remake Plus: launcher grátis com automações</title>
+<meta name="description" content="Launcher gratuito e de código aberto para o Legend Remake: diárias, planos, Arena, Campo de Batalha e várias contas ao mesmo tempo.">
+<meta property="og:title" content="Legend Remake Plus">
+<meta property="og:description" content="Launcher grátis para o Legend Remake, com automações e várias contas ao mesmo tempo.">
+<meta property="og:image" content="https://devgustavo771.github.io/legend-remake-plus/img/capa.jpg">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0d1420">
+<link rel="icon" href="img/favicon.png">
+<style>
+@font-face{font-family:Cinzel;font-weight:900;src:url(fontes/cinzel-900.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;font-weight:400;src:url(fontes/inter-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Inter;font-weight:600;src:url(fontes/inter-600.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--fundo:#0d1420;--faixa:#121c2b;--linha:#26344a;--tx:#eef1f6;--mut:#a9b4c5;--ouro:#f6c75e;--ouro2:#d9892b}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--fundo);color:var(--tx);font:400 17px/1.6 Inter,system-ui,sans-serif}
+a{color:var(--ouro)}
+img{max-width:100%;display:block}
+.c{width:min(1080px,100% - 40px);margin-inline:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0}
+.marca{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;font-weight:600}
+.marca img{width:36px;height:36px}
+nav{display:flex;gap:22px}
+nav a{color:var(--mut);text-decoration:none;font-size:15px;padding:6px 0}
+nav a:hover{color:var(--tx)}
+.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center;padding:36px 0 72px}
+h1{font:900 clamp(38px,6vw,64px)/1.08 Cinzel,Georgia,serif;margin:0 0 18px;text-wrap:balance}
+h2{font:900 clamp(26px,3.6vw,36px)/1.2 Cinzel,Georgia,serif;margin:0 0 14px;text-wrap:balance}
+h3{font-size:18px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 16px;max-width:62ch}
+.sub{font-size:19px;color:var(--mut)}
+.btn{display:inline-block;background:linear-gradient(180deg,var(--ouro),var(--ouro2));color:#241300;font:600 18px/1.2 Inter,system-ui,sans-serif;text-decoration:none;border:0;border-radius:10px;padding:16px 26px;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn.sec{background:none;color:var(--tx);border:1px solid var(--linha);font-size:16px;padding:12px 18px}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:3px;border-radius:6px}
+.info{font-size:15px;color:var(--mut);margin-top:14px}
+.tela{border:1px solid var(--linha);border-radius:14px;box-shadow:0 24px 60px #0008}
+.hero .tela{max-width:370px;margin-inline:auto;max-height:600px;object-fit:cover;object-position:top;width:100%}
+section{padding:72px 0}
+.faixa{background:var(--faixa);border-block:1px solid var(--linha)}
+.lista{display:grid;grid-template-columns:1fr 1fr;gap:26px 56px;margin-top:30px}
+.lista p{color:var(--mut);margin:0;font-size:16px}
+.telas{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:30px;max-width:820px}
+figure{margin:0}
+.telas img{height:460px;width:100%;object-fit:cover;object-position:top}
+figcaption{color:var(--mut);font-size:15px;margin-top:10px}
+ol{padding-left:22px;margin:22px 0 0;max-width:66ch}
+ol li{margin-bottom:14px;padding-left:6px}
+ol li::marker{color:var(--ouro);font-weight:600}
+.pix{display:grid;grid-template-columns:auto 1fr;gap:36px;align-items:center}
+.pix img{width:210px;background:#fff;border-radius:12px;padding:6px}
+code.cod{display:block;background:#0a101a;border:1px solid var(--linha);border-radius:8px;padding:12px;font-size:13px;overflow-wrap:anywhere;margin-bottom:14px;color:var(--mut)}
+.aviso{color:var(--mut)}
+footer{border-top:1px solid var(--linha);padding:26px 0 40px;color:var(--mut);font-size:15px}
+@media(max-width:820px){
+ .hero{grid-template-columns:1fr;gap:40px;padding:20px 0 52px}
+ .hero .tela{max-height:440px}
+ .lista,.telas,.pix{grid-template-columns:1fr}
+ section{padding:52px 0}
+ nav{gap:16px}
+ .btn:not(.sec){display:block;text-align:center}
+}
+@media(max-width:460px){nav a:first-child{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="c">
+<header>
+  <a class="marca" href="#topo"><img src="img/icone.png" alt="">Legend Remake Plus</a>
+  <nav><a href="#funcoes">Funções</a><a href="#instalar">Instalar</a><a href="#apoiar">Apoiar</a></nav>
+</header>
+<main id="topo" class="hero">
+  <div>
+    <h1>Legend Remake Plus</h1>
+    <p class="sub">Launcher grátis para o Legend Remake. Ele faz as diárias, os planos, a Arena e o Campo de Batalha nas contas que você escolher, todas ao mesmo tempo.</p>
+    <a class="btn" data-baixar href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Windows</a>
+    <p class="info" id="versao">Grátis, sem instalação e com código aberto.</p>
+  </div>
+  <img class="tela" src="img/diarias.png" width="411" height="829" alt="Painel do launcher na aba Diárias, com quatro contas marcadas e o botão Iniciar">
+</main>
+</div>
+
+<section class="faixa" id="funcoes"><div class="c">
+  <h2>O que ele faz</h2>
+  <p class="aviso">Você liga só o que quiser, e cada conta pode ter a própria configuração.</p>
+  <div class="lista">
+    <div><h3>Diárias</h3><p>Bar, Arredores, campanha, recompensas, ciclos, Labirinto, Abismo, guilda e fazenda. Desmarque o que não quer fazer.</p></div>
+    <div><h3>Bot de Planos</h3><p>Pega as chaves, coleta os baús e ocupa as minas. Também derrota o protetor de cada piso e usa as skills que você escolher.</p></div>
+    <div><h3>Arena e Coliseu</h3><p>Entra na fila, luta e repete. Mostra a taxa de vitória de cada um e quanto falta para o próximo posto de fama.</p></div>
+    <div><h3>Campo de Batalha</h3><p>Entra nos horários do evento, procura inimigos livres e volta sozinho depois de renascer.</p></div>
+    <div><h3>Multiplayer e Chefão</h3><p>Faz o Portal dos Heróis até o chefe final e entra no Chefão Global quando ele abre.</p></div>
+    <div><h3>Várias contas na tela</h3><p>Aperte F3 para ver todas ao mesmo tempo. Cada uma pode rodar uma automação diferente.</p></div>
+    <div><h3>Guarda-roupa de moda</h3><p>Salve cinco conjuntos por conta e troque tudo com um clique, dentro da janela do jogo.</p></div>
+    <div><h3>Atualização automática</h3><p>O painel novo é baixado quando você abre o launcher. Não precisa voltar aqui a cada versão.</p></div>
+  </div>
+  <div class="telas">
+    <figure><img class="tela" loading="lazy" src="img/planos.png" width="411" height="829" alt="Aba Bot de Planos, com a escolha do tipo de plano e da mina elite"><figcaption>Bot de Planos</figcaption></figure>
+    <figure><img class="tela" loading="lazy" src="img/pvp.png" width="411" height="829" alt="Aba Arena e Coliseu, com a fama de cada conta e a taxa de vitória"><figcaption>Arena, Coliseu e fama</figcaption></figure>
+  </div>
+</div></section>
+
+<section id="instalar"><div class="c">
+  <h2>Como instalar</h2>
+  <ol>
+    <li>Baixe o arquivo <b>.zip</b> e extraia em uma pasta.</li>
+    <li>Abra o <b>LegendRemakePlus-portable.exe</b>. O nome do arquivo inclui o número da versão.</li>
+    <li>Se aparecer "O Windows protegeu o computador", clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. O aviso aparece porque o programa não tem assinatura digital paga.</li>
+    <li>Entre na sua conta pela página do jogo, que abre dentro do launcher. A tecla <b>F2</b> abre e fecha o painel.</li>
+  </ol>
+  <p style="margin-top:26px"><a class="btn" data-baixar href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Windows</a></p>
+  <p class="aviso">O launcher não digita a sua senha nem envia os seus dados para outro lugar. Quem quiser conferir pode ler o <a href="https://github.com/DevGustavo771/legend-remake-plus">código no GitHub</a>.</p>
+</div></section>
+
+<section class="faixa" id="apoiar"><div class="c pix">
+  <img src="img/pix.png" width="210" height="210" alt="QR Code Pix para apoiar o projeto">
+  <div>
+    <h2>Apoie o projeto</h2>
+    <p class="aviso">O launcher é grátis e vai continuar assim. Se ele te ajuda, você pode mandar qualquer valor pelo Pix.</p>
+    <code class="cod" id="pix">00020126580014br.gov.bcb.pix013659f62a3d-dd72-40af-b29d-2652cf58aae45204000053039865802BR5905Oddys6006BRASIL62070503***63045E9C</code>
+    <button class="btn sec" id="copiar" type="button">Copiar código Pix</button>
+  </div>
+</div></section>
+
+<footer><div class="c">
+  <p>Projeto independente feito por jogadores, sem ligação com a equipe do Legend Remake. Automação pode ir contra as regras do jogo: use por sua conta e risco.</p>
+  <a href="https://github.com/DevGustavo771/legend-remake-plus">Código no GitHub</a>
+</div></footer>
+
+<script>
+// aponta o botão direto para o .zip da versão mais recente; se o GitHub não responder, fica o link da página de versões
+fetch('https://api.github.com/repos/DevGustavo771/legend-remake-plus/releases/latest').then(r=>r.ok?r.json():Promise.reject()).then(v=>{
+  const a=(v.assets||[]).find(x=>/windows.*\.zip$/i.test(x.name)); if(!a) return;
+  document.querySelectorAll('[data-baixar]').forEach(b=>b.href=a.browser_download_url);
+  document.getElementById('versao').textContent='Launcher '+v.tag_name+', '+Math.round(a.size/1048576)+' MB. Grátis, sem instalação e com código aberto.';
+}).catch(()=>{});
+document.getElementById('copiar').onclick=async e=>{
+  const c=document.getElementById('pix'); 
+  try{await navigator.clipboard.writeText(c.textContent);e.target.textContent='Código copiado'}
+  catch{const s=getSelection();s.selectAllChildren(c);e.target.textContent='Selecionado: copie com Ctrl+C'}
+  setTimeout(()=>e.target.textContent='Copiar código Pix',3000);
+};
+</script>
+</body></html>
