@@ -786,6 +786,127 @@
       if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); r.i = (idx + 1) % seq.length; return; }
     }
   }
+  // =====================================================================
+  // Guarda-roupa de moda (dentro da janela Modas → Ver Moda do jogo): 5 conjuntos por conta.
+  // "Salvar" guarda a arma, a roupa, o chapéu e a asa que aparecem no boneco (o vestido + o que foi clicado na prévia);
+  // "Vestir" põe de volta só as peças que a conta tem no livro de modas — o mesmo envio do botão "Salvar Moda" do jogo.
+  // =====================================================================
+  const GR_PECAS = [['armAvata', 'dragonArmAvata', 'Arma', 'isHidenArmAvata', 111], ['clothAvata', 'dragonClothAvata', 'Vestuário', 'isHidenClothAvata', 112], ['hatAvata', 'dragonHatAvata', 'Chapéu', 'isHidenHatAvat', 110], ['wingAvata', 'dragonWingAvata', 'Asa', 'isHidenWingAvata', 109]];
+  const grChave = j => 'painelLR_guardaRoupa_' + (j.jogador.id | 0);
+  function grLer(j) { let l = []; try { l = JSON.parse(localStorage[grChave(j)] || '[]'); } catch (_) {} for (let i = 0; i < 5; i++) if (!l[i]) l[i] = { nome: 'Vazio', n: null, d: null }; return l.slice(0, 5); }
+  function grGravar(j, l) { try { localStorage[grChave(j)] = JSON.stringify(l); } catch (_) {} }
+  function grAviso(j, t) { try { const h = j.cena && j.cena.hud; if (h && h.aviso) h.aviso(t); } catch (_) {} }
+  function grSalvar(j, i) {
+    const info = j.livroModa && j.livroModa.fashionInfoMsg; if (!info) return grAviso(j, 'Guarda-roupa: modas ainda não carregadas');
+    const l = grLer(j); const n = {}, d = {};
+    for (const [a, b, , h] of GR_PECAS) { n[a] = info[a] | 0; n[h] = info[h] ? 1 : 0; d[b] = info[b] | 0; }
+    // o que está na prévia da janela (peças clicadas e ainda não salvas no jogo) vale por cima do que está vestido
+    const M = j.modeloModa; const POS = { 111: 'armAvata', 112: 'clothAvata', 110: 'hatAvata', 109: 'wingAvata' };
+    if (M) {
+      for (const [st, v] of (M.saveList || new Map())) if (POS[st] && (v | 0) > 0) n[POS[st]] = v | 0;
+      for (const [st, v] of (M.dragonTalkerSaveList || new Map())) if (POS[st] && (v | 0) > 0) d['dragon' + POS[st][0].toUpperCase() + POS[st].slice(1)] = v | 0;
+    }
+    if (!Object.values(n).some(Boolean) && !Object.values(d).some(Boolean)) return grAviso(j, 'Guarda-roupa: nenhuma moda vestida para salvar');
+    l[i].n = n; l[i].d = d; if (!l[i].nome || l[i].nome === 'Vazio') l[i].nome = 'Conjunto ' + (i + 1);
+    grGravar(j, l); grAviso(j, `Guarda-roupa: "${l[i].nome}" salvo`);
+  }
+  function grVestir(j, i) {
+    const L = j.livroModa; const c = grLer(j)[i]; if (!L || !c || !c.n) return;
+    const orig = L.fashionInfoMsg; if (!orig || !orig.tem) return grAviso(j, 'Guarda-roupa: aguarde os dados das modas');
+    const tipo = id => { try { return +((j.mochila && j.mochila.template && j.mochila.template(id)) || {}).SonType; } catch (_) { return 0; } };
+    const tem = (id, st) => !id || (L.bookList.has(id) && (!tipo(id) || tipo(id) === st));
+    // rascunho: só o pedido leva o conjunto novo; o estado do jogo muda quando o servidor confirma (pacote 301)
+    const env = Object.create(L); env.fashionInfoMsg = { ...orig, tem: new Set(orig.tem) };
+    const faltam = []; let mudou = 0;
+    for (const [a, b, nome, h, st] of GR_PECAS) {
+      const v = c.n[a] | 0;
+      if (tem(v, st)) { if ((orig[a] | 0) !== v || (h in c.n && !!orig[h] !== !!c.n[h])) mudou++; env.mudarInfo(a, v); if (h in c.n) env.mudarInfo(h, c.n[h] ? 1 : 0); }
+      else faltam.push(nome);
+      const dv = (c.d || {})[b] | 0;
+      if (dv) { if (tem(dv, st)) { if ((orig[b] | 0) !== dv) mudou++; env.mudarInfo(b, dv); } else faltam.push(nome); }
+    }
+    if (!mudou) return grAviso(j, faltam.length ? `Guarda-roupa: a conta não tem mais ${[...new Set(faltam)].join(', ')}` : `Guarda-roupa: "${c.nome}" já está vestido`);
+    try { env.enviarInfo(j.socket); } catch (e) { return grAviso(j, 'Guarda-roupa: não foi possível enviar a troca'); }
+    try { const M = j.modeloModa; if (M) { M.saveList && M.saveList.clear(); M.dragonTalkerSaveList && M.dragonTalkerSaveList.clear(); } } catch (_) {}   // a prévia antiga da janela não vale mais
+    grAviso(j, `Guarda-roupa: vestindo "${c.nome}"` + (faltam.length ? ` (sem ${[...new Set(faltam)].join(', ')})` : ''));
+  }
+  function grPainel(j, jan, Lw) {
+    const L = Lw.Laya; const f = j.fabrica;
+    const p = new L.Sprite(); p.name = 'lrGuardaRoupa'; p.mouseEnabled = true;
+    const W = 236, H = 400;
+    p.size(W, H); p.hitArea = new L.Rectangle(0, 0, W, H);
+    const g = p.graphics;
+    g.drawRect(0, 0, W, H, '#1a1108', '#c99a3e', 2); g.drawRect(4, 4, W - 8, 28, '#5a1410', '#8a5a1e', 1);
+    const txt = (t, x, y, tam = 14, cor = '#f3dca0', larg = 0) => { const o = new L.Text(); o.text = t; o.fontSize = tam; o.color = cor; o.font = 'Arial'; o.bold = true; o.stroke = 2; o.strokeColor = '#000000'; if (larg) { o.width = larg; o.overflow = 'hidden'; } o.pos(x, y); p.addChild(o); return o; };
+    const tit = txt('Guarda-roupa', 0, 10, 15, '#ffe08a'); tit.width = W; tit.align = 'center';
+    const fechar = txt('✕', W - 24, 9, 16, '#ff8a6a'); fechar.mouseEnabled = true; fechar.on(L.Event.CLICK, null, e => { e && e.stopPropagation(); p.visible = false; });
+    const botao = (rot, x, y, w, fn) => {
+      let b = null; try { b = f.creatComponentByStylename('core.ConfirmBtn'); } catch (_) {}
+      if (!b) { b = new L.Sprite(); b.size(w, 26); b.graphics.drawRect(0, 0, w, 26, '#7a3a12', '#d8a24a', 1); const t = new L.Text(); t.text = rot; t.fontSize = 13; t.color = '#fff3c4'; t.width = w; t.align = 'center'; t.y = 6; b.addChild(t); b.mouseEnabled = true; }
+      else { b.text = rot; b.width = w; }
+      b.pos(x, y); b.on(L.Event.CLICK, null, e => { e && e.stopPropagation(); fn(); }); p.addChild(b); return b;
+    };
+    const linhas = [];
+    const redesenhar = () => {
+      const l = grLer(j);
+      linhas.forEach((ln, i) => { ln.nome.text = String(i + 1).padStart(2, '0') + ' · ' + (l[i].nome || 'Vazio'); if (ln.vestir) { ln.vestir.alpha = l[i].n ? 1 : 0.45; if ('enable' in ln.vestir) ln.vestir.enable = !!l[i].n; } });
+    };
+    for (let i = 0; i < 5; i++) {
+      const y = 40 + i * 71;
+      g.drawRect(8, y, W - 16, 64, '#24170b', '#5e4220', 1);
+      const nome = txt('', 16, y + 8, 14, '#ffffff', 160);
+      const lapis = txt('✎', W - 34, y + 5, 17, '#ffd36a'); lapis.mouseEnabled = true;
+      lapis.on(L.Event.CLICK, null, e => {
+        e && e.stopPropagation();
+        const inp = new L.TextInput(); inp.font = 'Arial'; inp.fontSize = 14; inp.color = '#ffffff'; inp.bgColor = '#000000'; inp.borderColor = '#c99a3e'; inp.maxChars = 18;
+        inp.size(160, 20); inp.pos(14, y + 6); inp.text = grLer(j)[i].nome === 'Vazio' ? '' : grLer(j)[i].nome; p.addChild(inp); nome.visible = false;
+        const fim = () => { if (inp.destroyed) return; const l = grLer(j); const t = String(inp.text || '').trim(); if (t) { l[i].nome = t; grGravar(j, l); } inp.destroy(); nome.visible = true; redesenhar(); };
+        inp.on(L.Event.BLUR, null, fim); inp.on(L.Event.ENTER, null, fim);
+        L.timer.once(50, null, () => { try { inp.focus = true; } catch (_) {} });
+      });
+      const salvar = botao('Salvar', 14, y + 32, 98, () => { grSalvar(j, i); redesenhar(); });
+      const vestir = botao('Vestir', 122, y + 32, 98, () => grVestir(j, i));
+      linhas.push({ nome, salvar, vestir });
+    }
+    redesenhar();
+    // fica ao lado esquerdo da janela Modas (no mesmo pai, para não ser cortado pela moldura) e acompanha ela
+    const pai = jan.parent || L.stage; pai.addChild(p); jan.__lrGRPainel = p;
+    const seguir = () => {
+      if (p.destroyed) return L.timer.clear(null, seguir);
+      if (jan.destroyed || !jan.parent || jan.displayedInStage === false) { L.timer.clear(null, seguir); p.destroy(true); jan.__lrGRPainel = null; return; }
+      if (p.parent !== jan.parent) jan.parent.addChild(p);
+      p.pos(Math.max(0, jan.x - W - 6), jan.y + 48);
+      const iJ = jan.parent.getChildIndex(jan), iP = jan.parent.getChildIndex(p); if (iP < iJ) jan.parent.setChildIndex(p, jan.parent.numChildren - 1);
+    };
+    L.timer.loop(100, null, seguir); seguir();
+    return p;
+  }
+  // põe o botão "Guarda-roupa" ao lado do "Conjunto" na aba Ver Moda (e abre o painel ao lado da janela)
+  setInterval(() => {
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); if (!j || !j.janelas || !j.livroModa || cfg.guardaRoupa === false) continue;
+        const jan = j.janelas.get('fashionstore'); if (!jan || jan.destroyed) continue;
+        const v = jan._switch; const Lw = f.contentWindow; if (!v || v.destroyed || v.__lrGR || !Lw || !Lw.Laya) continue;
+        v.__lrGR = true;
+        const ref = v._conjBtn || v._saveBtn;
+        let b = null; try { b = j.fabrica.creatComponentByStylename('core.ConfirmBtn'); } catch (_) {}
+        if (!b) continue;
+        b.text = 'Guarda-roupa';
+        b.width = ref ? ref.width : 115;
+        if (v._conjBtn) b.pos(v._conjBtn.x + v._conjBtn.width + 6, v._conjBtn.y);
+        else if (ref) b.pos(ref.x, ref.y - (b.height || 26) - 4);
+        v.addChild(b);
+        b.on(Lw.Laya.Event.CLICK, null, e => {
+          e && e.stopPropagation();
+          const p = jan.__lrGRPainel;
+          if (p && !p.destroyed) { p.visible = !p.visible; return; }
+          grPainel(j, jan, Lw);
+        });
+      } catch (e) { console.warn('[painelLR] guarda-roupa', e); }
+    }
+  }, 500);
+
   // Ressuscitar na hora no chefão = botão "Batalhar" + "não alertar mais" + OK (paga com diamantes/vinculados) e volta ao chefão
   setInterval(() => {
     for (const f of document.querySelectorAll('iframe')) {
@@ -811,7 +932,7 @@
         // que segurava uns 5 s em cada batalha). É o mesmo "voltar" que o jogo usa quando o resultado chega cedo.
         if (c.resultado && lutaDePlanos(j) && cc(j.jogador && j.jogador.id, 'planosVoltaRapida') !== false && typeof c.voltar === 'function' && !c.__lrVoltou) {
           if (!c.__lrResT) c.__lrResT = Date.now();
-          else if (Date.now() - c.__lrResT > 1700) { /* tempo para as cartas do prêmio serem pegas */ c.__lrVoltou = true; try { const v = c.voltar.bind(c); c.voltar = () => {}; v(); console.info('[painelLR] planos: luta encerrada, voltando ao mapa', j.jogador && j.jogador.apelido); } catch (e) { console.warn('[painelLR] planos: voltar', e); } }
+          else if (Date.now() - c.__lrResT > 1400) { /* tempo para as cartas do prêmio serem pegas */ c.__lrVoltou = true; try { const v = c.voltar.bind(c); c.voltar = () => {}; v(); console.info('[painelLR] planos: luta encerrada, voltando ao mapa', j.jogador && j.jogador.apelido); } catch (e) { console.warn('[painelLR] planos: voltar', e); } }
           continue;
         }
         if (c.acabou) continue;

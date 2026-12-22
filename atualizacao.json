@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.12",
+    "versao": "1.17.13",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "e9365a4e7ad39c06c4720923b6c6ee45532f3daf30b81508f7fc0eefc998f706",
-    "novidades": "Planos: espera 1,7 s depois do resultado da luta antes de voltar ao mapa, para dar tempo de pegar as cartas do prêmio."
+    "sha256": "9f601ab0a692d9e6d7822d4377bdb8b58c41cc216efeaf95b908a11826df97ef",
+    "novidades": "Novo Guarda-roupa de moda na janela Modas → Ver Moda: 5 conjuntos por conta, com Salvar (o que está no boneco) e Vestir (troca tudo de uma vez). Planos: espera 1,4 s depois da luta antes de voltar ao mapa."
   },
   "launcher": {
     "versao": "1.17.0",
