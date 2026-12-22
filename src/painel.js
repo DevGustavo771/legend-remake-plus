@@ -811,7 +811,7 @@
         // que segurava uns 5 s em cada batalha). É o mesmo "voltar" que o jogo usa quando o resultado chega cedo.
         if (c.resultado && lutaDePlanos(j) && cc(j.jogador && j.jogador.id, 'planosVoltaRapida') !== false && typeof c.voltar === 'function' && !c.__lrVoltou) {
           if (!c.__lrResT) c.__lrResT = Date.now();
-          else if (Date.now() - c.__lrResT > 700) { c.__lrVoltou = true; try { const v = c.voltar.bind(c); c.voltar = () => {}; v(); console.info('[painelLR] planos: luta encerrada, voltando ao mapa', j.jogador && j.jogador.apelido); } catch (e) { console.warn('[painelLR] planos: voltar', e); } }
+          else if (Date.now() - c.__lrResT > 1700) { /* tempo para as cartas do prêmio serem pegas */ c.__lrVoltou = true; try { const v = c.voltar.bind(c); c.voltar = () => {}; v(); console.info('[painelLR] planos: luta encerrada, voltando ao mapa', j.jogador && j.jogador.apelido); } catch (e) { console.warn('[painelLR] planos: voltar', e); } }
           continue;
         }
         if (c.acabou) continue;

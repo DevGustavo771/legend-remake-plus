@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.17.11",
+    "versao": "1.17.12",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "07aaecbd684acde0cb1e0cc42fc6db41b41339a84b12ad90c874b9d2141b84c2",
-    "novidades": "Planos: volta ao mapa logo depois de cada luta (opção \"Voltar rápido das lutas\"), procura o Protetor do lado do castelo ou um pouco abaixo (inclusive no 1º piso, antes de excluir um plano sem elite) e retoma planos que ficaram incompletos."
+    "sha256": "e9365a4e7ad39c06c4720923b6c6ee45532f3daf30b81508f7fc0eefc998f706",
+    "novidades": "Planos: espera 1,7 s depois do resultado da luta antes de voltar ao mapa, para dar tempo de pegar as cartas do prêmio."
   },
   "launcher": {
     "versao": "1.17.0",
