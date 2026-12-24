@@ -663,8 +663,8 @@
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
-  const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x)]);
+  const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -881,12 +881,13 @@
   // =====================================================================
   // Janela de novidades: aparece uma vez a cada versão do painel
   // =====================================================================
-  const NOVIDADES = { versao: '1.18.0', itens: [
-    ['Fama', 'Nas abas Arena/Coliseu e Campo de Batalha: seu posto atual, quanto falta para o próximo e a fama do dia, por conta.'],
-    ['Relatório do Campo de Batalha', 'Sequência de vitórias, melhor sequência, tempo médio por luta e um resumo da sessão (lutas, partidas e fama ganha) quando a automação para.'],
-    ['Relatório de ganhos', 'Nova aba com o ouro, a experiência e os itens que cada conta ganhou hoje e desde que abriu o launcher.'],
+  // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
+  const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
+  const NOVIDADES = { versao: '1.18.1', itens: [
+    ['Loja da guilda automática', 'Nova aba: escolha quantos baús de planos, pedras de pet e itens de guardião comprar por dia com a contribuição da guilda. As Diárias também compram, se você escolher algum item.'],
+    ['Fama', 'Nas abas Arena/Coliseu e Campo de Batalha: seu posto, quanto falta para o próximo e a fama do dia, por conta.'],
+    ['Relatórios', 'Resumo da sessão no Campo de Batalha e uma aba com o ouro, a experiência e os itens que cada conta ganhou.'],
     ['Guarda-roupa de moda', 'Em Modas → Ver Moda: salve, nomeie e vista até cinco conjuntos por conta.'],
-    ['Apoie o projeto', 'Gostou do launcher? Na aba Apoiar tem o Pix para quem quiser ajudar. É opcional e o launcher continua grátis.'],
   ] };
   function mostrarNovidades(forcar) {
     try { if (!forcar && localStorage.painelLR_novidades === NOVIDADES.versao) return; } catch (_) { return; }
@@ -894,7 +895,7 @@
     const fundo = document.createElement('div'); fundo.id = 'lr-novidades';
     fundo.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:14px/1.45 "Segoe UI",system-ui,sans-serif';
     fundo.innerHTML = `<div style="width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 80px);overflow:auto;background:#12141b;color:#eee;border:1px solid #3a3d47;border-radius:14px;box-shadow:0 18px 50px #000a">
-      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#191c25;border-bottom:1px solid #2c2f38;position:sticky;top:0"><b style="font-size:17px;border-left:3px solid #e11d2a;padding-left:10px">Novidades · ${esc(NOVIDADES.versao)}</b><button data-x style="background:none;border:0;color:#ccc;font-size:22px;cursor:pointer">×</button></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#191c25;border-bottom:1px solid #2c2f38;position:sticky;top:0"><b style="font-size:17px;border-left:3px solid #e11d2a;padding-left:10px">Novidades · ${esc(vCurta(NOVIDADES.versao))}</b><button data-x style="background:none;border:0;color:#ccc;font-size:22px;cursor:pointer">×</button></div>
       ${NOVIDADES.itens.map(([t, d]) => `<div style="padding:12px 18px;border-top:1px solid #20232b"><b style="color:#f6c75e">${esc(t)}</b><div style="color:#c8c8c8;margin-top:3px">${esc(d)}</div></div>`).join('')}
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#191c25;border-top:1px solid #2c2f38"><small style="color:#9aa">Legend Remake Plus</small><button data-x style="background:#bd1422;color:#fff;border:0;border-radius:8px;padding:8px 20px;font-weight:600;cursor:pointer">Entendi</button></div></div>`;
     const fechar = () => { fundo.remove(); try { localStorage.painelLR_novidades = NOVIDADES.versao; } catch (_) {} };
@@ -1469,6 +1470,89 @@
     }
     j.eremiterio.entrar(); await esperaCena(j, 'campanha', 10000); await dorme(6000);
     await irCastelo(j);
+  }
+  // =====================================================================
+  // Loja da guilda: compra por dia os itens escolhidos, pagando com contribuição da guilda (nunca diamante ou ouro).
+  // Mesmos pedidos da janela do jogo: 8693 consulta quantos já comprou hoje (resposta 4145) e 8970 compra (resposta 90).
+  // [id da oferta, id do item, nome, preço, limite por dia]
+  // =====================================================================
+  const LOJA_GUILDA = [
+    ['Planos', [[20014, 2131064, 'Baú das coordenações do Plano', 1000, 50]]],
+    ['Pet (Einherjar)', [[20053, 208023, 'Pedra do Crescimento', 20, 100], [20054, 208045, 'Pedra de Crescimento Avançada', 20, 50], [20055, 3040001, 'Esfera de Energia de Einherjar', 20, 100], [20056, 3040002, 'Esfera de Energia Avançada', 20, 50]]],
+    ['Guardião', [[20057, 2269000, 'Pergaminho de Habilidades Ativas', 20, 50], [20058, 2269001, 'Pergaminho de Habilidades Passivas', 20, 50], [20059, 2269002, 'Pergaminho de Habilidades Comuns', 20, 50],
+      [20047, 2271001, 'Minério de Ferro Branco', 20, 10], [20048, 2271002, 'Turquesa Verde', 20, 10], [20049, 2271003, 'Cianita', 20, 10],
+      [20050, 2272001, 'Pedra Mágica grossa', 10, 100], [20051, 2272002, 'Pedra Mágica Fina', 10, 100], [20052, 2272003, 'Pedra Mágica Misteriosa', 10, 100]]],
+    ['Outros', [[20010, 208014, 'Cristal de Almas', 100, 500], [20038, 2129006, 'Pedra de Sintetização nv. 6', 600, 600], [20039, 2129700, 'Pedra Legendária nv. 70', 800, 1200]]],
+  ];
+  const ITENS_LOJA_GUILDA = LOJA_GUILDA.flatMap(([, l]) => l);
+  const qtdLojaGuilda = (c, it) => Math.min(it[4], Math.max(0, Math.floor(+cc(c, 'lojaG_' + it[0]) || 0)));
+  const querLojaGuilda = c => ITENS_LOJA_GUILDA.some(it => qtdLojaGuilda(c, it) > 0);
+  const motivoLoja = (j, r) => { try { const k = 'shop.utils.ShopingHelper.command' + String(r).padStart(2, '0'); const t = j.fabrica.texto(k); if (t && t !== k) return t; } catch (_) {} return 'código ' + r; };
+  // envia e espera a resposta que interessa; null = o servidor não respondeu
+  function pedirLoja(j, cod, corpoMsg, resp, ler, ms) {
+    return new Promise(ok => {
+      let off = null, t = null; const fim = v => { clearTimeout(t); try { off && off(); } catch (_) {} ok(v); };
+      off = j.socket.ao(resp, pk => { let v; try { v = ler(pk.msg); } catch (_) {} if (v !== undefined) setTimeout(() => fim(v), 0); });
+      t = setTimeout(() => fim(null), ms); j.socket.enviar(cod, corpoMsg);
+    });
+  }
+  async function etapaLojaGuilda(c, ativo) {
+    const j = c.jogo, g = j.guilda, E = j.Escritor; const segue = () => !ativo || ativo();
+    if (!temGuilda(j)) throw new Error('sem guilda');
+    const lista = ITENS_LOJA_GUILDA.filter(it => qtdLojaGuilda(c, it) > 0);
+    if (!lista.length) throw new Error('nenhum item escolhido (aba Loja da guilda)');
+    try { g.pedirInfo(); } catch (_) {}
+    await dorme(1500);
+    const nivel = (g.info && g.info.shopLevel) | 0; if (!nivel) throw new Error('a guilda não tem loja ou o jogo ainda não carregou os dados dela');
+    const tab = await j.dados.tabela('ShopTempInfo'); const linhas = Array.isArray(tab) ? tab : Object.values(tab || {});
+    const reserva = Math.max(0, Math.floor(+cc(c, 'lojaGReserva') || 0));
+    let saldo = g.consortiaOffer | 0, un = 0, gasto = 0; const compras = [], avisos = [];
+    for (const it of lista) {
+      if (!segue()) break;
+      const [id, item, nome, preco, limite] = it;
+      const r = linhas.find(x => +x.Id === id);
+      // só compra se a oferta for exatamente a conhecida: mesmo item, mesmo preço e paga só com contribuição
+      const outraMoeda = r && ['Point', 'GiftToken', 'Gold', 'Honor', 'MazeCoin', 'NeedItem', 'Score', 'LordsScore', 'MineScore', 'CrossGuildScore', 'CrossLeagueMedal', 'PokerScore'].some(k => +r[k] > 0);
+      if (!r || +r.ShopType !== 2 || +r.ItemId !== item || +r.ConsortiaOffer !== preco || outraMoeda) { avisos.push(nome + ': a oferta mudou no jogo, não comprei'); continue; }
+      if (+r.NeedConsortiaLevels > nivel) { avisos.push(`${nome}: precisa de loja nível ${+r.NeedConsortiaLevels}`); continue; }
+      status(c, `Loja da guilda: conferindo ${nome}…`);
+      j.lojaCompras && j.lojaCompras.delete(id);
+      const feito = await pedirLoja(j, 8693, new E().mensagem(1, new E().bool(1, false).int(2, id).int(6, 0)).fim(), 4145,
+        m => { const x = m.subs(2).find(y => (y.int(2) | 0) === id && !y.int(5)); return x ? x.int(3) | 0 : m.subs(2).length ? undefined : 0; }, 4000);
+      if (feito === null) { avisos.push(nome + ': a loja não respondeu'); continue; }
+      const lim = +r.VIP0Count >= 0 ? +r.VIP0Count : limite;
+      const falta = Math.min(qtdLojaGuilda(c, it), lim) - feito; if (falta <= 0) continue;
+      saldo = Math.min(saldo, g.consortiaOffer | 0);
+      const n = Math.min(falta, Math.floor((saldo - reserva) / preco));
+      if (n < falta) avisos.push(`${nome}: contribuição só deu para ${Math.max(0, n)} de ${falta}`);
+      if (n <= 0) continue;
+      if (!segue()) break;
+      status(c, `Loja da guilda: comprando ${n}× ${nome}…`);
+      const res = await pedirLoja(j, 8970, new E().int(2, j.jogador.id | 0).int(3, 0).mensagem(4, new E().int(1, id).int(2, n).int(3, 1).bool(4, false)).fim(), 90,
+        m => { const x = m.sub(1); return x && (x.int(2) | 0) === id ? x.int(5) | 0 : undefined; }, 10000);
+      if (res === 1 || res === 12) { un += n; gasto += n * preco; saldo -= n * preco; compras.push(`${n}× ${nome}`); }
+      else if (res === null) throw new Error(`${nome}: o servidor não confirmou a compra; parei para não comprar em dobro`);
+      else avisos.push(`${nome}: recusado (${motivoLoja(j, res)})`);
+      await dorme(1200);
+    }
+    if (avisos.length) console.info('[painelLR] loja da guilda', c.nome, avisos);
+    const txt = un ? `comprou ${compras.join(', ')} · ${gasto.toLocaleString('pt-BR')} de contribuição` : avisos.length ? 'nada comprado' : 'tudo já comprado hoje';
+    return txt + (avisos.length ? ' · ' + avisos.join(' · ') : '');
+  }
+  async function loopLojaGuilda(c, ativo) {
+    try { status(c, 'Loja da guilda: ' + await etapaLojaGuilda(c, ativo)); } catch (e) { status(c, 'Loja da guilda: ' + (e.message || e)); }
+  }
+  function blocoLojaGuilda() {
+    const est = 'width:76px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit';
+    const linha = ([id, , nome, preco, lim]) => { const v = Math.min(lim, Math.max(0, +vc('lojaG_' + id) || 0));
+      return `<div class="campo"><div>${esc(nome)}${marca('lojaG_' + id)}<br><small style="color:var(--mut)">${preco.toLocaleString('pt-BR')} cada · até ${lim}/dia${v ? ` · <b style="color:var(--ouro1)">${(v * preco).toLocaleString('pt-BR')}/dia</b>` : ''}</small></div><input data-c="lojaG_${id}" type="number" min="0" max="${lim}" value="${v}" style="${est}"></div>`; };
+    const total = ITENS_LOJA_GUILDA.reduce((t, it) => t + Math.min(it[4], Math.max(0, +vc('lojaG_' + it[0]) || 0)) * it[3], 0);
+    return barraConta() + `<div class="card"><h3>Quanto comprar por dia</h3>
+      <p style="margin:0 0 6px"><small style="color:var(--mut)">0 = não compra. Paga só com contribuição da guilda. Se a contribuição não der para tudo, compra na ordem desta lista.</small></p>
+      ${LOJA_GUILDA.map(([t, l]) => `<div class="rot" style="margin-top:12px">${esc(t)}</div>${l.map(linha).join('')}`).join('')}
+      <p style="margin:12px 0 0">Total por dia: <b style="color:var(--ouro1)">${total.toLocaleString('pt-BR')}</b> de contribuição</p></div>
+      <div class="card"><h3>Reserva</h3><div class="campo"><div>Contribuição para guardar${marca('lojaGReserva')}<br><small style="color:var(--mut)">nunca deixa o saldo cair abaixo deste valor (habilidades da guilda, por exemplo)</small></div><input data-c="lojaGReserva" type="number" min="0" value="${Math.max(0, +vc('lojaGReserva') || 0)}" style="${est};width:100px"></div>
+      <p style="margin:6px 0 0"><small style="color:var(--mut)">Com algum item escolhido, as Diárias também fazem essas compras, logo depois da guilda.</small></p></div>`;
   }
   // Campanha da guilda: ataca o chefe atual da guilda (o vermelho no mapa = currFightingNodeId, informado pelo servidor)
   // 8554: op 0 pedir dados · op 2 lutar(nodeID) · op 4 retirar todos os prêmios de fase
@@ -2096,6 +2180,7 @@
       ['Abismo', 'abismo', () => !!j.torre && (j.torre.info(1).maxIndex | 0) > 0, c2 => etapaTorre(c2, 1)],
       ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => temGuilda(j), etapaGuilda, [12, 59]],
       ['Campanha da guilda', 'campGuilda', () => temGuilda(j), etapaCampanhaGuilda],
+      ['Loja da guilda', null, () => temGuilda(j) && querLojaGuilda(c), etapaLojaGuilda],
       ['Multiplayer (Portal dos Heróis)', 'multi', () => (j.jogador.nivel | 0) >= 20 && !!j.salas, etapaMultiplayer, [5]],
       ['Caminho da Glória', 'gloria', () => !!j._caminhoGloria, etapaGloria, [19]],
       ['Planos: 1 julgamento (missão diária)', 'planos', () => !!j.planos, etapaPlanos, [42]],
@@ -2118,7 +2203,7 @@
       if (!ok) { it.est = 'na'; it.msg = 'não disponível agora'; desenhar(); continue; }
       it.est = 'rodando'; status(c, 'Diárias → ' + it.nome);
       const t0 = Date.now();
-      try { await fn(c, ativo); if (chave) marcarHoje(c, chave); it.est = 'ok'; it.msg = 'feito em ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + 's'; console.info('[painelLR]', c.nome, it.nome, 'ok'); }
+      try { const nota = await fn(c, ativo); if (chave) marcarHoje(c, chave); it.est = 'ok'; it.msg = fn === etapaLojaGuilda && nota ? nota : 'feito em ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + 's'; console.info('[painelLR]', c.nome, it.nome, 'ok'); }
       catch (e) {
         if (e instanceof JaFeito) { it.est = 'hoje'; it.msg = 'já feito hoje'; if (chave) marcarHoje(c, chave); }
         else { it.est = 'erro'; it.msg = e.message || String(e); console.warn('[painelLR]', c.nome, it.nome, e); }
@@ -2596,7 +2681,7 @@
   }
 
   // ---------- controle ----------
-  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo });
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda });
   async function iniciar(modo) {
     estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
@@ -2643,6 +2728,7 @@
     arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
+    lojaguilda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M6 14v7h12v-7"/>',
     fazenda: '<path d="M12 21V11"/><path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M4 21h16"/>',
     ganhos: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
     apoio: '<path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z"/>',
@@ -2664,7 +2750,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -2674,6 +2760,7 @@
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
     natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Funciona com 1 a 4 contas suas no launcher na mesma equipe (o resto pode ser gente de fora). O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelas outras contas do launcher ou por eliminação (1 de cada cor) e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
     campo: { titulo: 'Campo de Batalha (Pico de Gelo e Fogo)', desc: 'Entra no evento quando ele abre (e entra de novo quando a partida acaba, mesmo sem rodadas com ganhos), vai até a porta da base inimiga e ataca quem aparecer. Se a porta ficar vazia, procura inimigos pelo mapa e depois volta. Morreu: espera renascer na base (15 s) e volta para a porta. Conta vitórias e derrotas das lutas e das partidas.', modo: 'campo' },
+    lojaguilda: { titulo: 'Loja da guilda', desc: 'Compra os itens que você escolher abaixo com a contribuição da guilda, até a quantidade do dia. O que já foi comprado hoje é descontado.', modo: 'lojaguilda' },
     fazenda: { titulo: 'Fazenda', desc: 'Colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) enquanto o servidor deixar no dia.', modo: 'fazenda' },
     multi: { titulo: 'Multiplayer (Portal dos Heróis)', desc: 'Faz o mapa multiplayer escolhido abaixo do começo ao fim (monstros, portais, chefão final e baú) e repete até acabarem as entradas do dia ou chegar no número de vezes escolhido. Mapas novos que o jogo adicionar aparecem na lista sozinhos.', modo: 'multi' },
     planos: { titulo: 'Bot de Planos', desc: 'Abre o plano do tipo escolhido abaixo, garante a mina do 1º piso (Elite, se marcado — senão exclui e abre outro), pega as chaves de ouro no transmissor secundário, sobe pelos pisos e ocupa a mina de cada olho. Coleta tesouros. Para quando a essência zera.', modo: 'planos' },
@@ -2910,7 +2997,7 @@
   function blocoContas(modo) {
     const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -2987,7 +3074,7 @@
         <div class="campo"><div>Skills nas lutas dos Planos${marca('planosTeclas')}<br><small style="color:var(--mut)">teclas do atalho na ordem (1-5, Q, E, R, F, Z, X). Usa a próxima que não está em recarga; com todas em recarga, o Auto faz o turno. Vazio = só Auto</small></div><input data-c="planosTeclas" value="${esc(vc('planosTeclas') || '')}" placeholder="ex.: q, 2" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Atalhos</h3><p>F2 abre e fecha este painel. F3 liga a tela dividida (todas as contas ao mesmo tempo). O botão vermelho do trilho para tudo.</p></div>
       ${blocoCelular()}${blocoAtualizacao()}
-      <p style="text-align:center;margin:6px 0"><button class="btn sec" data-acao="verNovidades">Ver novidades desta versão</button></p>${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(APP.versao || '')}${infoAtu() && infoAtu().painel !== infoAtu().app ? ' · painel v' + esc(infoAtu().painel) : ''}</p>` : ''}`;
+      <p style="text-align:center;margin:6px 0"><button class="btn sec" data-acao="verNovidades">Ver novidades desta versão</button></p>${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(vCurta(APP.versao))}${infoAtu() && vCurta(infoAtu().painel) !== vCurta(infoAtu().app) ? ' · painel v' + esc(vCurta(infoAtu().painel)) : ''}</p>` : ''}`;
   }
   // ---------- atualização automática (o launcher baixa o painel novo do GitHub; vale ao recarregar) ----------
   const infoAtu = () => { try { return APP && APP.atualizacao ? APP.atualizacao() : null; } catch (_) { return null; } };
@@ -3004,14 +3091,14 @@
     const novo = a.launcherNovo;
     return `<div class="card"><h3>Atualização</h3>
       <div class="campo"><div>Atualizar sozinho<br><small style="color:var(--mut)">ao abrir (e de 3 em 3 horas) o launcher baixa o painel novo do GitHub; vale na próxima vez que a página carregar</small></div><label class="sw"><input type="checkbox" data-atu ${a.ligada ? 'checked' : ''}><span></span></label></div>
-      <p style="margin:4px 0 0"><small>Painel em uso: <b>v${esc(a.painel)}</b> · ${APP.android ? 'app Android' : 'launcher'} v${esc(a.app)}${a.erro ? ` · <span style="color:#e88">não conseguiu verificar (${esc(a.erro)})</span>` : ''}</small></p>
-      ${a.baixouAgora ? `<p style="margin:8px 0 0">Painel <b>v${esc(a.baixouAgora.versao)}</b> baixado.${a.baixouAgora.novidades ? ' ' + esc(a.baixouAgora.novidades) : ''}</p><button class="btn" data-acao="recarregarAtu" style="margin-top:6px">Recarregar agora</button>` : ''}
+      <p style="margin:4px 0 0"><small>Painel em uso: <b>v${esc(vCurta(a.painel))}</b> · ${APP.android ? 'app Android' : 'launcher'} v${esc(vCurta(a.app))}${a.erro ? ` · <span style="color:#e88">não conseguiu verificar (${esc(a.erro)})</span>` : ''}</small></p>
+      ${a.baixouAgora ? `<p style="margin:8px 0 0">Painel <b>v${esc(vCurta(a.baixouAgora.versao))}</b> baixado.${a.baixouAgora.novidades ? ' ' + esc(a.baixouAgora.novidades) : ''}</p><button class="btn" data-acao="recarregarAtu" style="margin-top:6px">Recarregar agora</button>` : ''}
       ${novo ? `<p style="margin:8px 0 0">Saiu o <b>${APP.android ? 'app' : 'launcher'} v${esc(novo.versao)}</b>${novo.novidades ? ': ' + esc(novo.novidades) : ''}. Esta versão do painel já é a mais nova que funciona no seu ${APP.android ? 'app' : 'launcher'}.</p><button class="btn" data-acao="baixarLauncher" style="margin-top:6px">Baixar o ${APP.android ? 'app' : 'launcher'} novo</button>` : ''}</div>`;
   }
   // aviso único por sessão: painel novo baixado / launcher novo
   setTimeout(function avisoAtualizacao() {
     const a = infoAtu(); if (!a) return;
-    if (a.baixouAgora && !window.__lrAvisouAtu) { window.__lrAvisouAtu = true; toast(`Painel v${a.baixouAgora.versao} baixado — vale ao recarregar (Configurações › Atualização).`); }
+    if (a.baixouAgora && !window.__lrAvisouAtu) { window.__lrAvisouAtu = true; toast(`Painel v${vCurta(a.baixouAgora.versao)} baixado — vale ao recarregar (Configurações › Atualização).`); }
     else if (a.launcherNovo && !window.__lrAvisouLauncher) { window.__lrAvisouLauncher = true; toast(`Saiu o launcher v${a.launcherNovo.versao} — veja em Configurações › Atualização.`); }
     else if (!a.baixouAgora && !a.launcherNovo) setTimeout(avisoAtualizacao, 60000);
   }, 15000);
@@ -3129,7 +3216,7 @@
   function blocoDiarias() {
     const v = String(vc('multiMapa') || 'auto');
     const op = (val, t) => `<option value="${val}" ${v === String(val) ? 'selected' : ''}>${esc(t)}</option>`;
-    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição, bênção, eremitério)', campGuilda: 'Campanha da guilda', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
+    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição, bênção, eremitério)', campGuilda: 'Campanha da guilda', lojaGuilda: 'Loja da guilda (itens escolhidos)', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
     const marcas = DIARIAS_IDS.map(id => { const on = vc('diaria_' + id) !== false; return `<label class="chip" style="cursor:pointer"><input type="checkbox" data-c="diaria_${id}" ${on ? 'checked' : ''} style="accent-color:#f6c75e">${esc(nomes[id] || id)}${marca('diaria_' + id)}</label>`; }).join('');
     return barraConta() + `<div class="card"><h3>O que rodar nas Diárias</h3>
       <p style="margin:0 0 8px"><small style="color:var(--mut)">Desmarque o que não quer que a automação faça. Vale por conta, como as outras opções.</small></p>
@@ -3192,7 +3279,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
@@ -3262,6 +3349,7 @@
       salvarCfg(); toast('Salvo só para esta conta.'); renderizar(); return;
     }
     cfg[k] = val;
+    if (/^lojaG/.test(k)) renderizar();
     salvarCfg(); aplicarVelocidade(); toast(POR_CONTA.has(k) ? 'Padrão salvo (contas com ajuste próprio não mudam).' : 'Configuração salva.');
   });
 

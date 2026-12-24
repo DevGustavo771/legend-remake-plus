@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.0",
+    "versao": "1.18.1",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "ddbabf007a8df49dc971b7c9dc09b059e582f32def7a956dc48fdef5ebcd7f97",
-    "novidades": "Fama por conta, relatório do Campo de Batalha, relatório de ganhos, janela de novidades e aba Apoiar (Pix). Corrigido o botão \"Recarregar agora\"."
+    "sha256": "5d719679bae5cbf540b3a25b7e647662e85c0597fa1e1656ea8d5204c9b41128",
+    "novidades": "Loja da guilda automática: escolha quantos baús de planos, pedras de pet e itens de guardião comprar por dia com a contribuição da guilda."
   },
   "launcher": {
     "versao": "1.17.0",
