@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.1",
+    "versao": "1.18.2",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "5d719679bae5cbf540b3a25b7e647662e85c0597fa1e1656ea8d5204c9b41128",
-    "novidades": "Loja da guilda automática: escolha quantos baús de planos, pedras de pet e itens de guardião comprar por dia com a contribuição da guilda."
+    "sha256": "77a45df46dee183dd8769cab7338d0713870d0f346d217a98dc42b8653206efb",
+    "novidades": "Loja da guilda automática corrigida: agora as compras funcionam."
   },
   "launcher": {
     "versao": "1.17.0",

@@ -1473,7 +1473,7 @@
   }
   // =====================================================================
   // Loja da guilda: compra por dia os itens escolhidos, pagando com contribuição da guilda (nunca diamante ou ouro).
-  // Mesmos pedidos da janela do jogo: 8693 consulta quantos já comprou hoje (resposta 4145) e 8970 compra (resposta 90).
+  // Mesmos pedidos da janela do jogo: 8693 consulta quantos já comprou hoje (resposta 4599: {1:{2:id,3:quantos}}) e 8970 compra (resposta 90).
   // [id da oferta, id do item, nome, preço, limite por dia]
   // =====================================================================
   const LOJA_GUILDA = [
@@ -1506,7 +1506,7 @@
     const nivel = (g.info && g.info.shopLevel) | 0; if (!nivel) throw new Error('a guilda não tem loja ou o jogo ainda não carregou os dados dela');
     const tab = await j.dados.tabela('ShopTempInfo'); const linhas = Array.isArray(tab) ? tab : Object.values(tab || {});
     const reserva = Math.max(0, Math.floor(+cc(c, 'lojaGReserva') || 0));
-    let saldo = g.consortiaOffer | 0, un = 0, gasto = 0; const compras = [], avisos = [];
+    let saldo = g.consortiaOffer | 0, un = 0, gasto = 0, falhou = false; const compras = [], avisos = [];
     for (const it of lista) {
       if (!segue()) break;
       const [id, item, nome, preco, limite] = it;
@@ -1516,10 +1516,11 @@
       if (!r || +r.ShopType !== 2 || +r.ItemId !== item || +r.ConsortiaOffer !== preco || outraMoeda) { avisos.push(nome + ': a oferta mudou no jogo, não comprei'); continue; }
       if (+r.NeedConsortiaLevels > nivel) { avisos.push(`${nome}: precisa de loja nível ${+r.NeedConsortiaLevels}`); continue; }
       status(c, `Loja da guilda: conferindo ${nome}…`);
-      j.lojaCompras && j.lojaCompras.delete(id);
-      const feito = await pedirLoja(j, 8693, new E().mensagem(1, new E().bool(1, false).int(2, id).int(6, 0)).fim(), 4145,
-        m => { const x = m.subs(2).find(y => (y.int(2) | 0) === id && !y.int(5)); return x ? x.int(3) | 0 : m.subs(2).length ? undefined : 0; }, 4000);
-      if (feito === null) { avisos.push(nome + ': a loja não respondeu'); continue; }
+      const consulta = () => pedirLoja(j, 8693, new E().mensagem(1, new E().bool(1, false).int(2, id).int(6, 0)).fim(), 4599,
+        m => { const b = m.sub(1); if (b && b.int(2) && (b.int(2) | 0) !== id) return undefined; return b ? b.int(3) | 0 : 0; }, 4000);
+      let feito = await consulta(); if (feito === null && segue()) feito = await consulta();   // uma segunda tentativa
+      if (feito !== null && j.lojaCompras) j.lojaCompras.set(id, feito);   // como a loja do jogo faz: o limite na janela fica certo
+      if (feito === null) { falhou = true; avisos.push(nome + ': a loja não respondeu'); continue; }
       const lim = +r.VIP0Count >= 0 ? +r.VIP0Count : limite;
       const falta = Math.min(qtdLojaGuilda(c, it), lim) - feito; if (falta <= 0) continue;
       saldo = Math.min(saldo, g.consortiaOffer | 0);
@@ -1532,11 +1533,12 @@
         m => { const x = m.sub(1); return x && (x.int(2) | 0) === id ? x.int(5) | 0 : undefined; }, 10000);
       if (res === 1 || res === 12) { un += n; gasto += n * preco; saldo -= n * preco; compras.push(`${n}× ${nome}`); }
       else if (res === null) throw new Error(`${nome}: o servidor não confirmou a compra; parei para não comprar em dobro`);
-      else avisos.push(`${nome}: recusado (${motivoLoja(j, res)})`);
+      else { falhou = true; avisos.push(`${nome}: recusado (${motivoLoja(j, res)})`); }
       await dorme(1200);
     }
     if (avisos.length) console.info('[painelLR] loja da guilda', c.nome, avisos);
     const txt = un ? `comprou ${compras.join(', ')} · ${gasto.toLocaleString('pt-BR')} de contribuição` : avisos.length ? 'nada comprado' : 'tudo já comprado hoje';
+    if (falhou && !un) throw new Error(avisos.join(' · '));   // nas Diárias aparece como erro, não como feito
     return txt + (avisos.length ? ' · ' + avisos.join(' · ') : '');
   }
   async function loopLojaGuilda(c, ativo) {
