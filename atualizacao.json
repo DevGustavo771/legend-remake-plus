@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.2",
+    "versao": "1.18.3",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "77a45df46dee183dd8769cab7338d0713870d0f346d217a98dc42b8653206efb",
-    "novidades": "Loja da guilda automática corrigida: agora as compras funcionam."
+    "sha256": "c0f81b1b89e3a2331ebbab0adb578bb5197aac6eb5f65995a05b273a289617af",
+    "novidades": "Loja da guilda: agora compra todos os itens da lista, não só o primeiro."
   },
   "launcher": {
     "versao": "1.17.0",

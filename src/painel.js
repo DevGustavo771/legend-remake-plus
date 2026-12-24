@@ -1473,7 +1473,7 @@
   }
   // =====================================================================
   // Loja da guilda: compra por dia os itens escolhidos, pagando com contribuição da guilda (nunca diamante ou ouro).
-  // Mesmos pedidos da janela do jogo: 8693 consulta quantos já comprou hoje (resposta 4599: {1:{2:id,3:quantos}}) e 8970 compra (resposta 90).
+  // Mesmos pedidos da janela do jogo: 8693 consulta quantos já comprou hoje (resposta 4599: {1:{2:id,3:quantos}}) e 8970 compra (a confirmação vem de consultar de novo).
   // [id da oferta, id do item, nome, preço, limite por dia]
   // =====================================================================
   const LOJA_GUILDA = [
@@ -1529,11 +1529,22 @@
       if (n <= 0) continue;
       if (!segue()) break;
       status(c, `Loja da guilda: comprando ${n}× ${nome}…`);
+      const saldoAntes = g.consortiaOffer | 0;
       const res = await pedirLoja(j, 8970, new E().int(2, j.jogador.id | 0).int(3, 0).mensagem(4, new E().int(1, id).int(2, n).int(3, 1).bool(4, false)).fim(), 90,
-        m => { const x = m.sub(1); return x && (x.int(2) | 0) === id ? x.int(5) | 0 : undefined; }, 10000);
-      if (res === 1 || res === 12) { un += n; gasto += n * preco; saldo -= n * preco; compras.push(`${n}× ${nome}`); }
-      else if (res === null) throw new Error(`${nome}: o servidor não confirmou a compra; parei para não comprar em dobro`);
-      else { falhou = true; avisos.push(`${nome}: recusado (${motivoLoja(j, res)})`); }
+        m => { const x = m.sub(1); return x && (!x.int(2) || (x.int(2) | 0) === id) && x.int(5) ? x.int(5) | 0 : undefined; }, 2500);
+      // quem confirma é a própria loja: pergunta de novo quantos já foram comprados hoje (o aviso de resultado nem sempre vem)
+      let comprou = 0;
+      for (let t = 0; t < 5 && !comprou; t++) {
+        if (t) await dorme(1200);
+        const agora = await consulta(); if (agora === null) continue;
+        if (j.lojaCompras) j.lojaCompras.set(id, agora);
+        comprou = Math.max(0, agora - feito);
+        if (!comprou && res && res !== 1 && res !== 12) break;   // recusado e a contagem não mudou
+      }
+      if (!comprou && (res === 1 || res === 12 || saldoAntes - (g.consortiaOffer | 0) === n * preco)) comprou = n;   // ou o saldo caiu exatamente o valor da compra
+      if (comprou) { un += comprou; gasto += comprou * preco; saldo -= comprou * preco; compras.push(`${comprou}× ${nome}`); if (comprou < n) avisos.push(`${nome}: a loja só vendeu ${comprou} de ${n}`); }
+      else if (res) { falhou = true; avisos.push(`${nome}: recusado (${motivoLoja(j, res)})`); }
+      else throw new Error((un ? `comprou ${compras.join(', ')} · ` : '') + `${nome}: a loja não confirmou a compra; parei para não comprar em dobro`);
       await dorme(1200);
     }
     if (avisos.length) console.info('[painelLR] loja da guilda', c.nome, avisos);
