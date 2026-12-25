@@ -2359,7 +2359,7 @@
     async function umPasso(x, y) {
       if ((opt.parado ? opt.parado() : window.__botParar)) throw new Error('parado');
       const w = W(); const de = [w.posX, w.posY];
-      P.enviarPlanos(j, P.OP.ANDAR, [de[0], de[1], x, y]);
+      P.enviarPlanos(j, P.OP.ANDAR, [de[0], de[1], x, y]); passosDados++;
       const t0 = Date.now();
       while (Date.now() - t0 < 4000) { if (W().posX === x && W().posY === y) return true; if (cena() === 'batalha') return false; await dorme(40); }
       return false;
@@ -2400,18 +2400,86 @@
 
     // Explora até achar um evento dos tipos pedidos; evita julgamentos.
     let julgamentosLutados = 0; const varridos = new Map();
+    // ---------- Onde cada coisa aparece (mapa feito pelos jogadores, medido num piso 12×12) ----------
+    // Protetor e transmissor secundário: até 3 quadrados para os lados do castelo e até 2 abaixo dele.
+    // Transmissor normal: metade de baixo. De ouro: metade de baixo, quase sempre nas 2 primeiras linhas dela.
+    // Olho: mais chance na faixa do castelo para baixo e no terço de baixo inteiro. Chefe da chave e baús: aleatório.
+    let passosDados = 0;
+    function base() {
+      const b = grade().find(c => tipoEv(c) === 998 || c.frontBase); if (b) return { x: b.x, y: b.y };
+      const [Wd] = tamanho(), w = W(); if (w.posY <= 1 && Math.abs(w.posX - (Wd - 1) / 2) <= 2) return { x: w.posX, y: w.posY };
+      return { x: (Wd - 1) >> 1, y: 0 };
+    }
+    // devolve quanto vale procurar no quadrado: 0 = não aparece ali, 1 = mais provável
+    function regiaoDe(tipos) {
+      const b = base(), [, Hd] = tamanho(), meio = Math.floor(Hd / 2);
+      if (tipos.includes(14) || tipos.includes(91)) return (x, y) => Math.abs(x - b.x) <= 3 && y >= b.y && y <= b.y + 2 ? 1 : 0;
+      if (tipos.includes(71)) return (x, y) => y < meio ? 0 : y <= meio + 1 ? 1 : 0.4;
+      if (tipos.includes(61)) return (x, y) => y >= meio ? 1 : 0;
+      if (tipos.includes(8)) return (x, y) => Math.abs(x - b.x) <= 2 || y >= Math.floor(Hd * 2 / 3) ? 1 : 0.3;
+      return null;
+    }
+    // rotas que podem atravessar um monstro quando dar a volta sairia mais caro (a luta não gasta energia, cada passo gasta)
+    const jaTentou = new Set(); const chaveMonstro = (x, y) => W().layerId + ':' + x + ',' + y;
+    const monstroNoCaminho = c => !!c && [2, 13].includes(tipoEv(c)) && !jaTentou.has(chaveMonstro(c.x, c.y));
+    function bfsLutando() {
+      const w = W(); const [Wd, Hd] = tamanho(); const ini = w.posX + ',' + w.posY;
+      const dist = new Map([[ini, 0]]), pai = new Map(), feito = new Set();
+      for (;;) {
+        let k = null, d = 1e9; for (const [q, v] of dist) if (!feito.has(q) && v < d) { d = v; k = q; }
+        if (k === null) break; feito.add(k);
+        const [x, y] = k.split(',').map(Number);
+        for (const [nx, ny] of vizinhos(x, y)) {
+          if (nx < 0 || ny < 0 || nx >= Wd || ny >= Hd) continue;
+          const c = celula(nx, ny); const m = monstroNoCaminho(c); if (!m && !livre(c)) continue;
+          const nk = nx + ',' + ny, nd = d + (m ? 2 : 1);   // monstro vale 1 passo a mais: luta só se a volta for mais longa
+          if (nd < (dist.has(nk) ? dist.get(nk) : 1e9)) { dist.set(nk, nd); pai.set(nk, k); }
+        }
+      }
+      return { dist, pai };
+    }
+    // anda até x,y; se a rota passa por um monstro, vai até ele, luta e devolve true (quem chamou recalcula o caminho)
+    async function lutarNaRota(pai, alvo) {
+      const m = caminho(pai, alvo).find(([x, y]) => monstroNoCaminho(celula(x, y))); if (!m) return false;
+      const c = celula(m[0], m[1]); jaTentou.add(chaveMonstro(m[0], m[1]));
+      log('monstro no caminho: lutando com', nomeEv(c), 'em', m[0], m[1], 'para não dar a volta');
+      await pisarEm(c);
+      const agora = celula(m[0], m[1]);
+      if (agora && [2, 13].includes(tipoEv(agora)) && await esperarCena('batalha', 4000)) await depoisDaLuta();
+      return true;
+    }
+    // melhor quadrado para andar: o que fica no caminho mais curto até um quadrado ainda não visto da região
+    function fronteiraNaRegiao(dist, peso, soPerto) {
+      const [Wd, Hd] = tamanho(); const vistos = new Set(grade().map(c => c.x + ',' + c.y)); const faltam = [];
+      for (let y = 0; y < Hd; y++) for (let x = 0; x < Wd; x++) { const p = peso(x, y); if (p > 0 && !vistos.has(x + ',' + y)) faltam.push([x, y, p]); }
+      if (!faltam.length) return null;
+      let melhor = null;
+      for (const [k, d] of dist) {
+        if (d === 0) continue;
+        const [x, y] = k.split(',').map(Number); let ganho = 0, abre = false;
+        for (const [nx, ny] of vizinhos(x, y)) if (nx >= 0 && ny >= 0 && nx < Wd && ny < Hd && !vistos.has(nx + ',' + ny)) { abre = true; ganho += peso(nx, ny); }
+        if (!abre) continue;
+        let falta = 1e9; for (const [fx, fy, p] of faltam) falta = Math.min(falta, Math.abs(fx - x) + Math.abs(fy - y) + (1 - p) * 5);
+        if (soPerto && falta > 3) continue;
+        const custo = d + falta * 1.5 - ganho * 0.6;
+        if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
+      }
+      return melhor;
+    }
     async function explorarAte(tipos, limiteEnergia = 300, preferir = null, opcoes = {}) {
-      const e0 = pm.energyLeft;
+      const e0 = pm.energyLeft, passos0 = passosDados; const peso = regiaoDe(tipos);
       for (let iter = 0; iter < 200; iter++) {
         if (cena() !== 'planos') throw new Error('saiu do plano');
         if (opcoes.parar && opcoes.parar()) return null;
         const alvo = grade().find(c => tipos.includes(tipoEv(c)));
-        let { dist, pai } = bfs();
+        let { dist, pai } = bfsLutando();
         // tesouros visíveis: coleta todos (pode abrir batalha — prêmio especial — normal)
         const tesouro = !opcoes.semTesouros && (opcoes.comTesouros || !tipos.includes(P.EV.MINA)) && grade().filter(c => ALVOS_EXTRAS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId))
           .map(c => ({ c, d: Math.min(...vizinhos(c.x, c.y).map(([a, b]) => dist.get(a + ',' + b) ?? 1e9), dist.get(c.x + ',' + c.y) ?? 1e9) }))
           .filter(o => o.d < 1e9).sort((a, b) => a.d - b.d)[0];
         if (tesouro) {
+          const perto = vizinhos(tesouro.c.x, tesouro.c.y).map(([a, b]) => a + ',' + b).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0];
+          if (perto !== undefined && await lutarNaRota(pai, perto)) continue;
           coletados.add(tesouro.c.x + ',' + tesouro.c.y + ',' + W().layerId);
           log(tipoEv(tesouro.c) === 14 ? 'conquistando' : 'coletando', nomeEv(tesouro.c), 'em', tesouro.c.x, tesouro.c.y);
           await pisarEm(tesouro.c); if (cena() === 'batalha') await depoisDaLuta();
@@ -2423,16 +2491,21 @@
           const [Wv, Hv] = tamanho(); let fr = null;
           for (const [k, d] of dist) { if (d === 0) continue; const [x, y] = k.split(',').map(Number);
             if (vizinhos(x, y).some(([nx, ny]) => nx >= 0 && ny >= 0 && nx < Wv && ny < Hv && !celula(nx, ny)) && (!fr || d < fr.d)) fr = { d, x, y }; }
-          if (fr && (varridos.get(W().layerId) || 0) < 12) { varridos.set(W().layerId, (varridos.get(W().layerId) || 0) + 1); await passo(fr.x, fr.y); continue; }
+          if (fr && (varridos.get(W().layerId) || 0) < 12) { if (await lutarNaRota(pai, fr.x + ',' + fr.y)) continue; varridos.set(W().layerId, (varridos.get(W().layerId) || 0) + 1); await passo(fr.x, fr.y); continue; }
         }
         if (alvo) {
           // chegar num vizinho livre do alvo e pisar nele
           const viz = vizinhos(alvo.x, alvo.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0];
+          if (viz !== undefined && await lutarNaRota(pai, viz)) continue;
           if (viz !== undefined) { await irPor(caminho(pai, viz)); return alvo; }
         }
         // fronteira: quadrado visto, livre e alcançável que tenha vizinho ainda desconhecido
-        const [Wd, Hd] = tamanho(); let melhor = null;
-        for (const [k, d] of dist) {
+        const [Wd, Hd] = tamanho(); // alvo já visto mas cercado: procura a passagem em volta dele, com um pouco mais de folga
+        const cercado = opcoes.soRegiao && alvo;
+        const pesoAgora = cercado ? (x, y) => Math.abs(x - alvo.x) + Math.abs(y - alvo.y) <= 4 ? 1 : 0 : peso;
+        let melhor = pesoAgora ? fronteiraNaRegiao(dist, pesoAgora, opcoes.soRegiao) : null;
+        if (opcoes.soRegiao && (!melhor || passosDados - passos0 >= opcoes.maxPassos + (cercado ? 12 : 0))) return null;   // área fixa toda vista: não gasta energia no resto do piso
+        if (!melhor) for (const [k, d] of dist) {
           if (d === 0) continue;
           const [x, y] = k.split(',').map(Number);
           const desconhecidos = vizinhos(x, y).filter(([nx, ny]) => nx >= 0 && ny >= 0 && nx < Wd && ny < Hd && !celula(nx, ny)).length;
@@ -2440,7 +2513,6 @@
           const custo = d - desconhecidos * 0.6 + (preferir ? preferir(x, y, Wd, Hd) : 0);
           if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
         }
-        if (!melhor && opcoes.semJulgar) throw new Error('piso todo visto');
         if (!melhor) {
           // caminho fechado: luta com o julgamento mais perto que abre passagem (só nesse caso)
           const js = grade().filter(c => [2, 14].includes(tipoEv(c)))   // julgamento ou protetor
@@ -2455,6 +2527,7 @@
           continue;
         }
         if (e0 - pm.energyLeft > limiteEnergia) throw new Error('limite de energia do piso atingido');
+        if (await lutarNaRota(pai, melhor.x + ',' + melhor.y)) continue;
         await passo(melhor.x, melhor.y);
         await dorme(60);
       }
@@ -2467,17 +2540,15 @@
       if (!opt.protetor || cena() !== 'planos') return;
       const lid = W().layerId | 0; if (!lid || pisosProtetor.has(lid)) return;
       pisosProtetor.add(lid);
-      // o Protetor fica sempre do lado do castelo (esquerda ou direita) ou um pouco abaixo dele:
-      // explora primeiro ali e desiste quando essa área já foi toda vista sem protetor
-      const castelo = () => grade().find(c => tipoEv(c) === 998);
-      const pertoDoCastelo = (x, y) => { const b = castelo(); if (!b) return 0; const dx = Math.abs(x - b.x), dy = y - b.y; return dx * 0.7 + (dy < 0 ? -dy * 3 : dy * 0.9); };
-      const areaVista = () => { const b = castelo(); if (!b) return false; const [Wd, Hd] = tamanho();
-        for (let y = b.y - 1; y <= b.y + 4; y++) for (let x = b.x - 5; x <= b.x + 5; x++) { if (x < 0 || y < 0 || x >= Wd || y >= Hd) continue; if (!celula(x, y)) return false; }
-        return !grade().some(c => tipoEv(c) === 14); };
+      // piso que já é meu: o protetor dele já foi derrotado
+      const info = pm.getPlanesLayerInfoById ? pm.getPlanesLayerInfoById(lid) : null;
+      if (info && info.occupyUserId && (info.occupyUserId | 0) === (j.jogador.id | 0)) return;
+      // o Protetor é fixo perto do castelo (3 para cada lado, até 2 abaixo): só procura ali e desiste assim que essa área foi vista
+      const b = base(), w = W(), antes = passosDados;
       let p = null;
-      try { p = await explorarAte([14], 160, pertoDoCastelo, { semTesouros: true, semJulgar: true, parar: areaVista }); }
+      try { p = await explorarAte([14], 160, null, { semTesouros: true, soRegiao: true, maxPassos: 18 + Math.abs(w.posX - b.x) + Math.abs(w.posY - b.y) }); }
       catch (e) { if (/parado/.test(e.message)) throw e; log('piso', lid % 100, 'sem protetor à vista (' + e.message + ')'); return; }
-      if (!p) { log('piso', lid % 100, 'sem protetor perto do castelo'); return; }
+      if (!p) { log('piso', lid % 100, 'sem protetor perto do castelo (' + (passosDados - antes) + ' passos)'); return; }
       log('protetor do piso', lid % 100 + ':', nomeEv(p), 'em', p.x, p.y);
       await pisarEm(p);   // a luta e a carta já são tratadas aqui dentro (chegar → depoisDaLuta)
       if (cena() === 'batalha') await depoisDaLuta();
@@ -2565,15 +2636,10 @@
       await dorme(500);
       if (W().layerId !== layerId) throw new Error('não conseguiu ir para a camada ' + layerId);
     }
-    // Dicas do jogador: transmissor normal e de ouro ficam sempre na METADE DE BAIXO do piso;
-    // o secundário fica perto do castelo (base), para os lados ou um pouco abaixo.
-    const preferirBaixo = (x, y, Wd, Hd) => (y < Hd / 2 ? 6 : 0) - y * 0.3;
-    const preferirPertoDaBase = (x, y) => { const b = grade().find(c => tipoEv(c) === 998); return b ? (Math.abs(x - b.x) + Math.abs(y - b.y)) * 0.8 : 0; };
     async function usarTransmissor(tipos, nome) {
       const antes = W().layerId;
-      const pref = tipos.some(t => [61, 71].includes(t)) ? preferirBaixo : tipos.includes(91) ? preferirPertoDaBase : null;
       await protetorDoPiso();
-      const t = await explorarAte(tipos, 400, pref);
+      const t = await explorarAte(tipos, 400);
       log(nome, 'em', t.x, t.y);
       await pisarEm(t);
       for (let i = 0; i < 120 && W().layerId === antes; i++) { await dorme(100); if (cena() === 'batalha') await depoisDaLuta(); }
@@ -2879,7 +2945,7 @@
   el.querySelector('.rail').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.acao === 'parar') { parar(); toast('Tudo parado.'); return; }
-    if (b.dataset.acao === 'recarregarAtu') { if (modosRodando().length && !confirm('Recarregar agora para usar o painel novo? As automações rodando vão parar.')) return; APP && APP.recarregar && APP.recarregar(); return; }
+    if (b.dataset.acao === 'recarregarAtu') { aplicarAtualizacao(); return; }
     if (b.dataset.acao === 'baixarLauncher') { APP && APP.baixarLauncher && APP.baixarLauncher(); return; }
     if (b.dataset.acao === 'modoBolsa') { if (APP && APP.modoBolsa) { fecharPainelSeCelular(); APP.modoBolsa(true); } return; }
     if (b.dataset.acao === 'dividir') { alternarGrade(); return; }
@@ -3090,7 +3156,16 @@
       <p style="text-align:center;margin:6px 0"><button class="btn sec" data-acao="verNovidades">Ver novidades desta versão</button></p>${APP ? `<p style="color:var(--mut);font-size:11px;text-align:center">Legend Remake Plus · launcher ${esc(vCurta(APP.versao))}${infoAtu() && vCurta(infoAtu().painel) !== vCurta(infoAtu().app) ? ' · painel v' + esc(vCurta(infoAtu().painel)) : ''}</p>` : ''}`;
   }
   // ---------- atualização automática (o launcher baixa o painel novo do GitHub; vale ao recarregar) ----------
-  const infoAtu = () => { try { return APP && APP.atualizacao ? APP.atualizacao() : null; } catch (_) { return null; } };
+  const infoAtu = () => { try {
+    const a = APP && APP.atualizacao ? APP.atualizacao() : null;
+    if (a && a.baixouAgora && a.baixouAgora.versao === a.painel) a.baixouAgora = null;   // esse painel já é o que está em uso: não oferece de novo
+    return a; } catch (_) { return null; } };
+  function aplicarAtualizacao() {
+    if (!APP) return;
+    const verbo = APP.reiniciar ? 'Fechar e abrir o launcher' : 'Recarregar';
+    if (modosRodando().length && !confirm(verbo + ' agora para usar o painel novo? As automações rodando vão parar.')) return;
+    if (APP.reiniciar) { toast('Reiniciando o launcher… ele abre de novo em alguns segundos.'); APP.reiniciar(); } else if (APP.recarregar) APP.recarregar();
+  }
   // ---------- celular (app Android) ----------
   function blocoCelular() {
     if (!(APP && APP.android)) return '';
@@ -3101,18 +3176,21 @@
   }
   function blocoAtualizacao() {
     const a = infoAtu(); if (!a) return '';
-    const novo = a.launcherNovo;
+    const pronto = a.launcherBaixado, novo = pronto ? null : a.launcherNovo, baixando = !pronto && typeof a.launcherBaixando === 'number';
+    const btReinicia = '<button class="btn" data-acao="recarregarAtu" style="margin-top:6px">Reiniciar o launcher</button>';
     return `<div class="card"><h3>Atualização</h3>
       <div class="campo"><div>Atualizar sozinho<br><small style="color:var(--mut)">ao abrir (e de 3 em 3 horas) o launcher baixa o painel novo do GitHub; vale na próxima vez que a página carregar</small></div><label class="sw"><input type="checkbox" data-atu ${a.ligada ? 'checked' : ''}><span></span></label></div>
       <p style="margin:4px 0 0"><small>Painel em uso: <b>v${esc(vCurta(a.painel))}</b> · ${APP.android ? 'app Android' : 'launcher'} v${esc(vCurta(a.app))}${a.erro ? ` · <span style="color:#e88">não conseguiu verificar (${esc(a.erro)})</span>` : ''}</small></p>
-      ${a.baixouAgora ? `<p style="margin:8px 0 0">Painel <b>v${esc(vCurta(a.baixouAgora.versao))}</b> baixado.${a.baixouAgora.novidades ? ' ' + esc(a.baixouAgora.novidades) : ''}</p><button class="btn" data-acao="recarregarAtu" style="margin-top:6px">Recarregar agora</button>` : ''}
-      ${novo ? `<p style="margin:8px 0 0">Saiu o <b>${APP.android ? 'app' : 'launcher'} v${esc(novo.versao)}</b>${novo.novidades ? ': ' + esc(novo.novidades) : ''}. Esta versão do painel já é a mais nova que funciona no seu ${APP.android ? 'app' : 'launcher'}.</p><button class="btn" data-acao="baixarLauncher" style="margin-top:6px">Baixar o ${APP.android ? 'app' : 'launcher'} novo</button>` : ''}</div>`;
+      ${pronto ? `<p style="margin:8px 0 0">Launcher novo baixado${pronto.novidades ? ': ' + esc(pronto.novidades) : '.'} Ao reiniciar, ele fecha, se atualiza e abre de novo.</p>${btReinicia}` : ''}
+      ${a.baixouAgora && !pronto ? `<p style="margin:8px 0 0">Painel <b>v${esc(vCurta(a.baixouAgora.versao))}</b> baixado.${a.baixouAgora.novidades ? ' ' + esc(a.baixouAgora.novidades) : ''}</p><button class="btn" data-acao="recarregarAtu" style="margin-top:6px">${APP.reiniciar ? 'Reiniciar o launcher' : 'Recarregar agora'}</button>` : ''}
+      ${baixando ? `<p style="margin:8px 0 0">Baixando o launcher novo… ${a.launcherBaixando | 0}%</p>` : novo ? `<p style="margin:8px 0 0">Saiu ${APP.android ? 'um <b>app' : 'um <b>launcher'} novo</b>${novo.novidades ? ': ' + esc(novo.novidades) : ''}. Esta versão do painel já é a mais nova que funciona no seu ${APP.android ? 'app' : 'launcher'}.</p><button class="btn" data-acao="baixarLauncher" style="margin-top:6px">Baixar o ${APP.android ? 'app' : 'launcher'} novo</button>` : ''}</div>`;
   }
   // aviso único por sessão: painel novo baixado / launcher novo
   setTimeout(function avisoAtualizacao() {
     const a = infoAtu(); if (!a) return;
     if (a.baixouAgora && !window.__lrAvisouAtu) { window.__lrAvisouAtu = true; toast(`Painel v${vCurta(a.baixouAgora.versao)} baixado — vale ao recarregar (Configurações › Atualização).`); }
-    else if (a.launcherNovo && !window.__lrAvisouLauncher) { window.__lrAvisouLauncher = true; toast(`Saiu o launcher v${a.launcherNovo.versao} — veja em Configurações › Atualização.`); }
+    else if (a.launcherNovo && typeof a.launcherBaixando === 'number') setTimeout(avisoAtualizacao, 15000);
+    else if (a.launcherNovo && !window.__lrAvisouLauncher) { window.__lrAvisouLauncher = true; toast(a.launcherBaixado ? 'Launcher novo baixado — clique em Reiniciar o launcher (Configurações › Atualização).' : 'Saiu um launcher novo — veja em Configurações › Atualização.'); }
     else if (!a.baixouAgora && !a.launcherNovo) setTimeout(avisoAtualizacao, 60000);
   }, 15000);
 
@@ -3311,7 +3389,7 @@
       const manual = () => { const t = corpo.querySelector('textarea'); if (!t) return; t.focus(); t.select(); if (document.execCommand('copy')) ok(); else toast('Não deu para copiar sozinho: o código está selecionado, use Ctrl+C.'); };
       if (navigator.clipboard) navigator.clipboard.writeText(PIX.copiaECola).then(ok, manual); else manual();
     } else if (ac === 'verNovidades') mostrarNovidades(true);
-    else if (ac === 'recarregarAtu') { if (modosRodando().length && !confirm('Recarregar agora para usar o painel novo? As automações rodando vão parar.')) return; if (APP && APP.recarregar) APP.recarregar(); }
+    else if (ac === 'recarregarAtu') aplicarAtualizacao();
     else if (ac === 'baixarLauncher') { if (APP && APP.baixarLauncher) APP.baixarLauncher(); }
     else if (ac === 'modoBolsa') { if (APP && APP.modoBolsa) { fecharPainelSeCelular(); APP.modoBolsa(true); } }
   });

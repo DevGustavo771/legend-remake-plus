@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
+const { spawn } = require('child_process');
 
 const SITE = 'https://servidor.legendremake.com/h5/';
 const HOST = 'servidor.legendremake.com';
@@ -142,7 +143,7 @@ const REPO_RAW = process.env.LR_REPO_RAW || 'https://raw.githubusercontent.com/D
 const VERSAO_APP = require('../package.json').version;
 const pastaAtual = () => path.join(pastaDados(), 'atualizacao');
 const cmpVer = (a, b) => { const x = String(a || '0').split('.').map(n => +n || 0), y = String(b || '0').split('.').map(n => +n || 0); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
-let infoAtualizacao = { painel: VERSAO_APP, launcher: VERSAO_APP, launcherNovo: null, baixouAgora: null, erro: null };
+let infoAtualizacao = { painel: VERSAO_APP, launcher: VERSAO_APP, launcherNovo: null, launcherBaixado: null, launcherBaixando: null, baixouAgora: null, erro: null };
 function painelLocal() {
   const meta = lerJson(path.join(pastaAtual(), 'painel.json'), null);
   const arq = path.join(pastaAtual(), 'painel.js');
@@ -155,13 +156,53 @@ function painelLocal() {
   infoAtualizacao.painel = VERSAO_APP;
   return fs.readFileSync(path.join(__dirname, 'painel.js'), 'utf8');
 }
+// ---------- autoatualização do próprio .exe (só no portátil do Windows) ----------
+// Baixa o .exe da release para a pasta de dados e confere tamanho e SHA-256 com o atualizacao.json. A troca só acontece quando a
+// pessoa clica em "Reiniciar o launcher" (lr:reiniciar). Se algo falhar, o launcher atual continua valendo e sobra o botão de baixar.
+const BASE_EXE = process.env.LR_REPO_RAW || 'https://github.com/DevGustavo771/legend-remake-plus/releases/download/';
+const arqExeNovo = () => path.join(pastaAtual(), 'launcher-novo.exe');
+const exePortatil = () => (process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_FILE) || '';
+function hashArquivo(arq) { return new Promise((ok, erro) => { const h = crypto.createHash('sha256'); fs.createReadStream(arq).on('data', d => h.update(d)).on('end', () => ok(h.digest('hex'))).on('error', erro); }); }
+let baixandoExe = false;
+async function baixarExe(l) {
+  const x = l && l.exe;
+  if (!exePortatil() || baixandoExe || !x || !String(x.url || '').startsWith(BASE_EXE) || !/^[0-9a-f]{64}$/.test(x.sha256 || '') || !(x.tamanho > 0 && x.tamanho < 400e6)) return;
+  if (cfgApp.trocaTentada === l.versao) return;   // já tentou trocar por essa versão e não deu: fica o botão de baixar
+  if (infoAtualizacao.launcherBaixado && infoAtualizacao.launcherBaixado.sha256 === x.sha256) return;
+  baixandoExe = true; const parte = arqExeNovo() + '.parte'; let fd = null;
+  try {
+    fs.mkdirSync(pastaAtual(), { recursive: true });
+    if (!(fs.existsSync(arqExeNovo()) && await hashArquivo(arqExeNovo()) === x.sha256)) {
+      infoAtualizacao.launcherBaixando = 0;
+      const r = await net.fetch(x.url, { cache: 'no-store' }); if (!r.ok || !r.body) throw new Error('http ' + r.status);
+      const h = crypto.createHash('sha256'); let n = 0; fd = fs.openSync(parte, 'w');
+      for await (const pedaco of r.body) {
+        const b = Buffer.from(pedaco); n += b.length; if (n > x.tamanho) throw new Error('arquivo maior que o esperado');
+        fs.writeSync(fd, b); h.update(b); infoAtualizacao.launcherBaixando = Math.floor(n / x.tamanho * 100);
+      }
+      fs.closeSync(fd); fd = null;
+      if (n !== x.tamanho || h.digest('hex') !== x.sha256) throw new Error('arquivo não confere');
+      fs.rmSync(arqExeNovo(), { force: true }); fs.renameSync(parte, arqExeNovo());
+    }
+    infoAtualizacao.launcherBaixado = { versao: l.versao, sha256: x.sha256, novidades: l.novidades || '' };
+  } catch (e) { if (fd !== null) try { fs.closeSync(fd); } catch (_) {} try { fs.rmSync(parte, { force: true }); } catch (_) {} infoAtualizacao.erroLauncher = String(e && e.message || e); }
+  infoAtualizacao.launcherBaixando = null; baixandoExe = false;
+}
+// ao abrir já atualizado: apaga o que sobrou da troca
+function limparTroca() {
+  const exe = exePortatil(); if (!exe) return;
+  if (cfgApp.trocaTentada && cmpVer(cfgApp.trocaTentada, VERSAO_APP) <= 0) {
+    delete cfgApp.trocaTentada; try { fs.writeFileSync(arqCfg(), JSON.stringify(cfgApp)); } catch (_) {}
+    for (const f of [arqExeNovo(), exe + '.antigo', exe + '.novo']) try { fs.rmSync(f, { force: true }); } catch (_) {}
+  }
+}
 async function verificarAtualizacao() {
   if (cfgApp.autoAtualizar === false) return;
   try {
     const r = await net.fetch(REPO_RAW + 'atualizacao.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('http ' + r.status);
     const m = await r.json();
-    if (m.launcher && cmpVer(m.launcher.versao, VERSAO_APP) > 0) infoAtualizacao.launcherNovo = m.launcher;
+    if (m.launcher && cmpVer(m.launcher.versao, VERSAO_APP) > 0) { infoAtualizacao.launcherNovo = m.launcher; baixarExe(m.launcher); }
     if (!m.painel || cmpVer(m.painel.versao, VERSAO_APP) <= 0 || cmpVer(m.painel.requer, VERSAO_APP) > 0) return;
     const meta = lerJson(path.join(pastaAtual(), 'painel.json'), null);
     if (meta && meta.versao === m.painel.versao && meta.sha256 === m.painel.sha256) return;   // já baixado
@@ -179,13 +220,56 @@ ipcMain.on('lr:painel', e => { e.returnValue = painelLocal(); });
 ipcMain.on('lr:atualizacao', e => { e.returnValue = { ...infoAtualizacao, app: VERSAO_APP, ligada: cfgApp.autoAtualizar !== false }; });
 ipcMain.handle('lr:autoAtualizar', (e, on) => { cfgApp.autoAtualizar = !!on; try { fs.writeFileSync(arqCfg(), JSON.stringify(cfgApp)); } catch (_) {} if (on) verificarAtualizacao(); return true; });
 ipcMain.handle('lr:baixarLauncher', () => { const u = infoAtualizacao.launcherNovo && infoAtualizacao.launcherNovo.pagina; if (u && /^https:\/\/github\.com\/DevGustavo771\//.test(u)) shell.openExternal(u); return !!u; });
-ipcMain.handle('lr:recarregar', () => { if (janela) janela.webContents.reload(); return true; });
+ipcMain.handle('lr:recarregar', () => { if (janela) janela.webContents.reload(); infoAtualizacao.baixouAgora = null; return true; });
+// Fecha e abre o launcher de novo. O .exe portátil extrai tudo numa pasta temporária e a apaga ao fechar; por isso um
+// comando à parte espera o processo do .exe antigo terminar (process.ppid) e só então abre o launcher outra vez.
+let reiniciando = false;
+function sair() { setTimeout(() => app.quit(), 200); setTimeout(() => app.exit(0), 4000); }   // o exit é para o caso de alguma página segurar o fechamento
+ipcMain.handle('lr:reiniciar', async () => {
+  if (reiniciando) return true; reiniciando = true;
+  const exe = exePortatil();
+  if (exe) {
+    // tem .exe novo baixado e conferido: troca na mesma hora em que reinicia
+    // o novo é copiado para o lado do antigo e conferido ANTES de fechar; depois a troca é só renomear
+    const lb = infoAtualizacao.launcherBaixado; let novo = '';
+    if (lb) {
+      cfgApp.trocaTentada = lb.versao; try { fs.writeFileSync(arqCfg(), JSON.stringify(cfgApp)); } catch (_) {}
+      try { await fs.promises.copyFile(arqExeNovo(), exe + '.novo'); if (await hashArquivo(exe + '.novo') === lb.sha256) novo = exe + '.novo'; } catch (_) {}
+      if (!novo) try { fs.rmSync(exe + '.novo', { force: true }); } catch (_) {}
+    }
+    const env = { ...process.env, LR_EXE: exe }; delete env.LR_NOVO; if (novo) env.LR_NOVO = novo;
+    const pid = process.ppid | 0, sis = '"%SystemRoot%\\System32\\';
+    const bat = path.join(pastaDados(), 'reiniciar.cmd');
+    try {
+      fs.writeFileSync(bat, ['@echo off', 'set LR_N=0', ':espera',
+        `${sis}tasklist.exe" /nh /fi "PID eq ${pid}" 2>nul | ${sis}find.exe" " ${pid} " >nul`,
+        'if errorlevel 1 goto abre', 'set /a LR_N+=1 >nul', 'if %LR_N% geq 60 goto abre',
+        `${sis}ping.exe" -n 2 127.0.0.1 >nul`, 'goto espera', ':abre',
+        'if not defined LR_NOVO goto inicia', 'set LR_N=0',
+        // o antigo vira .antigo; se o novo não entrar no lugar, o antigo volta
+        ':troca', 'move /y "%LR_EXE%" "%LR_EXE%.antigo" >nul 2>nul', 'if not exist "%LR_EXE%" goto poe', 'set /a LR_N+=1 >nul', 'if %LR_N% geq 8 goto inicia',
+        `${sis}ping.exe" -n 2 127.0.0.1 >nul`, 'goto troca',
+        ':poe', 'move /y "%LR_NOVO%" "%LR_EXE%" >nul 2>nul', 'if exist "%LR_EXE%" goto inicia',
+        'move /y "%LR_EXE%.antigo" "%LR_EXE%" >nul 2>nul',
+        ':inicia', 'set LR_NOVO=', 'start "" "%LR_EXE%"', ''].join('\r\n'));
+      // o primeiro cmd só solta o segundo (start /b) e termina; o segundo continua vivo depois que o launcher fecha
+      const p = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"start "" /b cmd /d /c .\\reiniciar.cmd"'],
+        { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, cwd: pastaDados(), env });
+      p.on('error', () => { reiniciando = false; if (janela) janela.webContents.reload(); });
+      p.on('exit', sair);
+    } catch (_) { reiniciando = false; if (janela) janela.webContents.reload(); return false; }
+    return true;
+  }
+  app.relaunch(); sair();
+  return true;
+});
 
 app.whenReady().then(async () => {
   const ses = session.defaultSession;
   // O site usa um service worker de cache; com trocas de imagem ativas ele é limpo para a troca valer.
   configurarTemas(ses);
   if (Object.keys(temas).some(k => k.startsWith('/'))) { try { await ses.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }); } catch (_) {} }
+  limparTroca();
   criarJanela();
   verificarAtualizacao();
   setInterval(verificarAtualizacao, 3 * 60 * 60 * 1000);   // de 3 em 3 horas, com o launcher aberto

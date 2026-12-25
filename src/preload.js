@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('lrApp', {
   autoAtualizar: on => ipcRenderer.invoke('lr:autoAtualizar', on),
   baixarLauncher: () => ipcRenderer.invoke('lr:baixarLauncher'),
   recarregar: () => ipcRenderer.invoke('lr:recarregar'),
+  reiniciar: () => ipcRenderer.invoke('lr:reiniciar'),
   temas: () => ipcRenderer.sendSync('lr:temas'),
   salvarTema: (chave, nome, bytes) => ipcRenderer.invoke('lr:salvarTema', chave, nome, bytes),
   removerTema: chave => ipcRenderer.invoke('lr:removerTema', chave),

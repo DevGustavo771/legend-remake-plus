@@ -1,14 +1,19 @@
 {
   "painel": {
-    "versao": "1.18.3",
+    "versao": "1.18.7",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "c0f81b1b89e3a2331ebbab0adb578bb5197aac6eb5f65995a05b273a289617af",
-    "novidades": "Loja da guilda: agora compra todos os itens da lista, não só o primeiro."
+    "sha256": "de2fe27211e00d75385a6a7dde04606e20be2860651175e64ee7c3368d97097b",
+    "novidades": "Planos gastam bem menos energia: protetor procurado só perto do castelo e monstro do caminho derrotado quando a volta é maior."
   },
   "launcher": {
-    "versao": "1.17.0",
+    "versao": "1.18.7",
     "pagina": "https://github.com/DevGustavo771/legend-remake-plus/releases/latest",
-    "novidades": "Planos mais rápidos e atualização automática do painel."
+    "novidades": "O launcher agora se atualiza sozinho. É a última vez que precisa baixar à mão.",
+    "exe": {
+      "url": "https://github.com/DevGustavo771/legend-remake-plus/releases/download/v1.18.7/LegendRemakePlus.exe",
+      "sha256": "b721e096c158521abbc59a2fd362b1543ac5ccc422377e12b2702fd83a0afd72",
+      "tamanho": 74577116
+    }
   }
 }
