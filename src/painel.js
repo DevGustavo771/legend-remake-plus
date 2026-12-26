@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
-  const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
+  const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'arenaEin', 'expedicao', 'caminhoCeu', 'mimos', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -883,11 +883,12 @@
   // =====================================================================
   // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
   const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
-  const NOVIDADES = { versao: '1.18.1', itens: [
-    ['Loja da guilda automática', 'Nova aba: escolha quantos baús de planos, pedras de pet e itens de guardião comprar por dia com a contribuição da guilda. As Diárias também compram, se você escolher algum item.'],
-    ['Fama', 'Nas abas Arena/Coliseu e Campo de Batalha: seu posto, quanto falta para o próximo e a fama do dia, por conta.'],
-    ['Relatórios', 'Resumo da sessão no Campo de Batalha e uma aba com o ouro, a experiência e os itens que cada conta ganhou.'],
-    ['Guarda-roupa de moda', 'Em Modas → Ver Moda: salve, nomeie e vista até cinco conjuntos por conta.'],
+  const NOVIDADES = { versao: '1.18.8', itens: [
+    ['Reino do Céu automático', 'Nova aba com Arena dos Einherjars (sempre contra o mais fraco), Expedição de Einherjar e Caminho do Céu com os chefes. Também entram nas Diárias.'],
+    ['Reino dos Mimos', 'Usa as tentativas grátis da guilda em alvos que ainda não estão em 100%. Tem aba própria, onde você escolhe a dificuldade, e também entra nas Diárias.'],
+    ['Pacotes online', 'O Pacote Online e o baú ao lado do personagem são coletados sozinhos quando a contagem acaba. Dá para desligar em Configurações.'],
+    ['Planos gastando menos energia', 'O protetor é procurado só perto do castelo, e o monstro do caminho é derrotado quando dar a volta sairia mais caro.'],
+    ['Launcher que se atualiza', 'A partir da 1.18.7, o próprio launcher baixa a versão nova e troca sozinho ao clicar em Reiniciar o launcher.'],
   ] };
   function mostrarNovidades(forcar) {
     try { if (!forcar && localStorage.painelLR_novidades === NOVIDADES.versao) return; } catch (_) { return; }
@@ -2176,6 +2177,260 @@
   }
 
 
+  // =====================================================================
+  // Reino do Céu e guilda: Arena dos Einherjars, Expedição de Einherjar, Caminho do Céu e Reino dos Mimos.
+  // Gravado no jogo em 26/12/2026; usa os mesmos pedidos das janelas do jogo.
+  // =====================================================================
+  async function irCeu(j) {
+    for (let t = 0; t < 3; t++) {
+      if (cena(j) === 'ceu') return true;
+      if (cena(j) === 'batalha') { await esperaCena(j, ['ceu', 'castelo', 'caminhoCeu', 'sala', 'cidade'], 300000); continue; }
+      try { if (['sala', 'campanha'].includes(cena(j))) { j.salas.sair(); await dorme(1500); } } catch (_) {}
+      try { await (j._irAoCeu ? j._irAoCeu() : j.abrirJanela('irCeu')); } catch (_) {}
+      if (await esperaCena(j, 'ceu', 12000)) { await dorme(800); return true; }
+    }
+    throw new Error('não consegui ir ao Reino do Céu');
+  }
+  const fecharJanelas = (j, re) => { for (const k of [...(j.janelas ? j.janelas.keys() : [])]) if (re.test(k)) try { j._fecharJanela(k); } catch (_) {} };
+  // botão "encerrar agora" da luta de Einherjar: só clica depois que a contagem do próprio jogo libera
+  function encerrarAgora(j) {
+    const raiz = j.cena && j.cena.raiz; if (!raiz) return false; const fila = [raiz]; let n = 0;
+    while (fila.length && n++ < 4000) {
+      const o = fila.shift(); if (!o || o.destroyed) continue;
+      if ('vip3' in o && o.btn && typeof o._clique === 'function') { if (o.vip3 && o.btn.enable && !((o.restante | 0) > 0)) { try { o._clique(); return true; } catch (_) {} } return false; }
+      for (let i = 0; i < (o.numChildren | 0); i++) fila.push(o.getChildAt(i));
+    }
+    return false;
+  }
+  // pede a luta, espera ela acabar e a tela voltar. Devolve true/false (venceu/perdeu) ou null se a luta não começou.
+  async function lutarE(j, pedir, volta, encerrar) {
+    let res = null; const off = j.socket.ao(4103, pk => { try { res = pk.msg.int(1); } catch (_) {} });
+    try {
+      pedir();
+      if (!await esperaCena(j, 'batalha', 15000)) return null;
+      let clicou = false;
+      for (const t0 = Date.now(); cena(j) === 'batalha' && Date.now() - t0 < 300000; await dorme(400)) if (encerrar && !clicou) clicou = encerrarAgora(j);
+      if (!await esperaCena(j, volta, 60000)) throw new Error('a tela não voltou depois da luta');
+      await dorme(1200);
+      return res !== 2;
+    } finally { try { off && off(); } catch (_) {} }
+  }
+  const valorConfig = async (j, k) => { let t = j.dados.tabelas && j.dados.tabelas.get('ConfigInfo'); if (!t) t = await j.dados.tabela('ConfigInfo'); return t && t[k] ? String(t[k].ConfigValue) : ''; };
+
+  // ---- Arena dos Einherjars: sempre o adversário de menor poder da lista, até acabarem as lutas do dia
+  async function etapaArenaEin(c, ativo) {
+    const j = c.jogo, t = j.torneioFadas; const segue = () => !ativo || ativo();
+    if (!t || (j.jogador.nivel | 0) < 50) throw new Error('Arena dos Einherjars libera no nível 50');
+    if (!t.petChallengeCount) throw new Error('monte antes a formação de Einherjar para a arena');
+    await irCeu(j);
+    let v = 0, d = 0, falhas = 0;
+    while (segue() && t.remainCount > 0) {
+      if (t.remainTime > 0) {
+        const vip = j.jogador.vip; if (vip && vip.isVip && !vip.isExpirt) { t.coolDownChallengeCD(); await dorme(1500); }   // com VIP o jogo zera a espera de graça
+        while (segue() && t.remainTime > 0) { status(c, `Arena dos Einherjars: próxima luta em ${t.remainTime}s`); await dorme(1000); }
+        continue;
+      }
+      const r = j.socket.esperar(4611, 6000).catch(() => null); t.requestChallengeData(); if (await r) await dorme(300);
+      const alvo = [...t.challengeList].sort((a, b) => a.fightCapacity - b.fightCapacity)[0];
+      if (!alvo) { if (++falhas >= 3) throw new Error('a lista de adversários não veio'); await dorme(2000); continue; }
+      const antes = t.remainCount;
+      status(c, `Arena dos Einherjars: ${alvo.userName} (${(+alvo.fightCapacity).toLocaleString('pt-BR')} de poder) · ${v}V ${d}D · restam ${antes}`);
+      const g = await lutarE(j, () => t.sendChallengeCommand(alvo.uuid), 'ceu', true);
+      if (g === null) { if (++falhas >= 3) throw new Error('a luta não começou'); await dorme(3000); continue; }
+      falhas = 0; if (g) v++; else d++;
+    }
+    fecharJanelas(j, /^petchallenge/);
+    if (!v && !d) throw new JaFeito('sem lutas hoje');
+    return `${v} vitória(s) e ${d} derrota(s)`;
+  }
+
+  const contratoElfos = j => { try { return !!(j.eventos1.config && j.eventos1.config.KING_CONTRACT && j.eventos1.temReiAtivo(4)); } catch (_) { return false; } };
+  // ---- Expedição de Einherjar: a varredura automática do jogo, até a maior fase já vencida
+  async function etapaExpedicao(c, ativo) {
+    const j = c.jogo, e = j.expedicao, T = e && e.turnInfo; const segue = () => !ativo || ativo();
+    if (!e) throw new Error('expedição não disponível');
+    await irCeu(j);
+    const info = async () => { const r = j.socket.esperar(4964, 6000).catch(() => null); e.sendRemotePetInfo(); const ok = await r; await dorme(300); return ok; };
+    if (!await info()) throw new Error('a expedição não respondeu');
+    if (!(T.maxTurn > 0)) throw new Error('vença a primeira fase à mão antes: a varredura só repete fases já vencidas');
+    if (!(e.mopupCount > 0)) {
+      if (T.currTurn > T.maxTurn) throw new JaFeito('já varrida');
+      e.mopupList = []; e.sendMopup(T.maxTurn);
+      for (let t = 0; t < 40 && !(e.mopupCount > 0); t++) await dorme(200);
+      if (!(e.mopupCount > 0)) throw new Error('a varredura não começou');
+    }
+    const fim = e.mopupCount, ini = T.currTurn, t0 = Date.now(); let ultimo = 0, mudou = Date.now();
+    const feita = () => e.mopupList.reduce((m, x) => Math.max(m, x.count | 0), 0);
+    await dorme(1500);   // o jogo abre a janela da varredura sozinho
+    if (contratoElfos(j)) e.sendMopupOP(8, 1);                                     // contrato dos elfos: acelerar é de graça
+    else if (cc(c, 'expedAcelerar') === true && (j.jogador.diamantesVinculados | 0) >= Math.ceil((fim - ini + 1) / 2)) e.sendMopupOP(8, 0);   // 1 vinculado por minuto
+    while (segue()) {
+      const f = feita(); if (f >= fim) break;
+      if (f !== ultimo) { ultimo = f; mudou = Date.now(); }
+      if (Date.now() - mudou > 180000 && !await info()) throw new Error('a varredura parou de responder');
+      if (Date.now() - mudou > 180000 && !(e.mopupCount > 0)) break;
+      status(c, `Expedição de Einherjar: fase ${Math.max(f, ini - 1)} de ${fim}`);
+      e.sendMopupOP(10, 0);
+      for (let t = 0; t < 25 && segue() && feita() < fim; t++) await dorme(200);
+    }
+    if (!segue()) throw new Error('parada no meio (o jogo continua varrendo sozinho)');
+    if (j.janelas && j.janelas.has('mopup')) fecharJanelas(j, /^mopup$/); else e.sendMopupOP(9, 0);
+    await dorme(800); fecharJanelas(j, /^remotepet/);
+    return `fases ${ini} a ${fim} em ${Math.max(1, Math.round((Date.now() - t0) / 1000))}s`;
+  }
+
+  // ---- Caminho do Céu: explora de 10 em 10 e luta com o chefe de cada portal a 100%
+  async function etapaCaminhoCeu(c, ativo) {
+    const j = c.jogo; const segue = () => !ativo || ativo();
+    const g = (await importar(c, 'dados/caminho_ceu.js')).caminhoCeu(j); await g.carregarTabelas(); const m = g.model;
+    if (cena(j) !== 'caminhoCeu') await irCeu(j);
+    const r0 = j.socket.esperar(4552, 8000).catch(() => null); g.isFirst = true; g.getData();
+    if (!await r0) throw new Error('o Caminho do Céu não respondeu');
+    if (!await esperaCena(j, 'caminhoCeu', 20000)) throw new Error('não entrou no Caminho do Céu');
+    await dorme(1500);
+    const [preco] = (await valorConfig(j, 'skytrial_buy_energy') || '25,100').split(',').map(Number);
+    const maxJogo = parseInt(await valorConfig(j, 'skytrial_max_buy_energy'), 10) || 0;
+    const querComprar = Math.min(maxJogo, Math.max(0, +cc(c, 'ceuCompras') || 0));
+    let buscas = 0, chefes = 0, compras = 0, atual = 0, aviso = ''; const perdeu = new Map();
+    async function comprar() {
+      if ((m.info.buyEnergyCount | 0) >= querComprar) return false;
+      const g2 = j.jogador, tipo = (g2.diamantesVinculados | 0) >= preco ? 2 : cc(c, 'ceuDiamante') === true && (g2.diamantes | 0) >= preco ? 1 : 0;
+      if (!tipo) { aviso = 'sem diamante vinculado para comprar energia'; return false; }
+      const n = m.info.buyEnergyCount | 0; status(c, `Caminho do Céu: comprando energia (${n + 1} de ${querComprar})`);
+      g.buyEnergy(tipo);
+      for (let t = 0; t < 30 && (m.info.buyEnergyCount | 0) === n; t++) await dorme(200);
+      if ((m.info.buyEnergyCount | 0) === n) { aviso = 'a compra de energia não foi confirmada'; return false; }
+      compras++; await dorme(500); return true;
+    }
+    try {
+      while (segue()) {
+        const cam = m.toptLayer, lista = m.getLayerInfoByLayerNum(cam).portalList;
+        const abertos = lista.filter(p => !p.clear);
+        if (!abertos.length) { await dorme(3000); if (m.toptLayer === cam) { aviso = 'todos os portais liberados estão concluídos'; break; } continue; }
+        const p = abertos.filter(x => (perdeu.get(x.portalTempId) | 0) < 2).sort((a, b) => b.explorePercen - a.explorePercen)[0];
+        if (!p) { aviso = 'perdeu duas vezes para cada chefe que falta'; break; }
+        const id = p.portalTempId, total = +p.tempInfo.TotalSearchCount || 0, custo = +p.tempInfo.EnergyCost || 20, falta = total - p.searchCount;
+        if (falta > 0) {
+          const n = Math.min(10, falta);
+          if (m.info.energy < custo * n && await comprar()) continue;
+          if (m.info.energy < custo) break;
+          if (atual !== id) { m.currentPortalId = id; m.lastLayer = cam; g.explore(3, id, 1); atual = id; await dorme(1200); }
+          const antes = p.searchCount, vezes = Math.min(n, Math.floor(m.info.energy / custo));
+          status(c, `Caminho do Céu: ${p.tempInfo.PortalName} ${antes}/${total} · energia ${m.info.energy}`);
+          g.explore(2, id, vezes);
+          for (let t = 0; t < 40 && p.searchCount === antes; t++) await dorme(200);
+          if (p.searchCount === antes) throw new Error('a exploração não foi confirmada');
+          buscas += p.searchCount - antes; await dorme(1500);   // o tempo da animação do jogo entre uma busca e outra
+        } else {
+          status(c, `Caminho do Céu: chefe de ${p.tempInfo.PortalName}`);
+          if (atual !== id) { m.currentPortalId = id; m.lastLayer = cam; g.explore(3, id, 1); atual = id; await dorme(1200); }
+          const v = await lutarE(j, () => g.dekaronBoss(id), ['caminhoCeu', 'ceu'], false);
+          for (let t = 0; t < 20 && v && !p.clear; t++) await dorme(300);
+          if (p.clear) { chefes++; atual = 0; } else perdeu.set(id, (perdeu.get(id) | 0) + 1);
+          if (cena(j) !== 'caminhoCeu') { await g.enterScene(); await esperaCena(j, 'caminhoCeu', 15000); atual = 0; }
+        }
+      }
+    } finally {
+      try { m.currentPortalId = 0; if (cena(j) === 'caminhoCeu') { g.exitPortal(); await dorme(500); await irCeu(j); } } catch (_) {}
+    }
+    if (!buscas && !chefes) throw new JaFeito(aviso || 'sem energia');
+    return `${buscas} exploração(ões), ${chefes} chefe(s)` + (compras ? `, ${compras} compra(s) de energia` : '') + (aviso ? ` · ${aviso}` : '');
+  }
+
+  // ---- Reino dos Mimos (guilda): ataca soldados abertos que ainda não estão em 100%, na dificuldade escolhida. Nunca compra tentativas.
+  const DIF_MIMOS = ['', 'Normal', 'Difícil', 'Pesadelo', 'Inferno'];
+  async function etapaMimos(c, ativo) {
+    const j = c.jogo, E = j.Escritor; const segue = () => !ativo || ativo();
+    if (!temGuilda(j)) throw new Error('sem guilda');
+    const dif = Math.min(4, Math.max(1, +cc(c, 'mimosDif') || 1));
+    const corpoM = (op, fase = 1, x = -1, y = -1, dific = -1) => new E().int(1, op).int(2, dific).int(5, x).int(6, fase).int(19, y).fim();   // mesma ordem do jogo
+    await irCeu(j);
+    const tab = await j.dados.tabela('MinosNodeTempInfo'); const no = id => tab[id] || (Array.isArray(tab) ? tab.find(x => +x.Id === id) : null);
+    const limite = parseInt(await valorConfig(j, 'Minos_ChallengeCount'), 10) || 0;
+    // op 1: a temporada (552) e quantas tentativas já usei (556)
+    async function entrada() {
+      const eu = j.socket.esperar(556, 8000).catch(() => null);
+      const s = await pedirLoja(j, 9729, corpoM(1), 552, m => ({ aberto: m.int(2) === 1, fases: m.subs(5).map(f => ({ id: f.int(1), p: f.int(2), max: f.int(3) })) }), 8000);
+      const pk = await eu; if (!s || !pk) throw new Error('o Reino dos Mimos não respondeu');
+      return { ...s, usadas: pk.msg.int(1), compradas: pk.msg.int(2) };
+    }
+    const mapa = fase => pedirLoja(j, 9729, corpoM(3, fase), 554,
+      m => m.int(1) === fase ? m.subs(2).map(n => ({ x: n.int(1), y: n.int(2), t: no(n.int(3)), aberto: n.int(4) !== 0, prog: n.int(5) })) : undefined, 8000);
+    let v = 0, d = 0, seguidas = 0, falhas = 0, fim = '';
+    while (segue()) {
+      const s = await entrada(); if (!s.aberto) throw new Error('o Reino dos Mimos está fechado agora');
+      const restam = limite + s.compradas - s.usadas; if (restam <= 0) break;
+      let alvo = null, fase = null;
+      for (const f of s.fases.filter(f => f.p < f.max)) {
+        const nos = await mapa(f.id); if (!nos) throw new Error('o mapa do Reino dos Mimos não veio');
+        const livres = nos.filter(n => n.t && n.aberto && n.prog < +n.t.NodeValueMax);
+        const cand = livres.some(n => [2, 3].includes(+n.t.NodeType)) ? livres.filter(n => [2, 3].includes(+n.t.NodeType)) : livres.filter(n => [4, 5].includes(+n.t.NodeType));
+        if (cand.length) { alvo = cand[Math.floor(Math.random() * cand.length)]; fase = f; break; }
+      }
+      if (!alvo) { fim = 'nenhum alvo aberto abaixo de 100%'; break; }
+      status(c, `Reino dos Mimos: ${alvo.t.NodeName} (${Math.floor(100 * alvo.prog / +alvo.t.NodeValueMax)}%) na ${fase.id}ª fase · ${DIF_MIMOS[dif]} · restam ${restam}`);
+      const g = await lutarE(j, () => j.socket.enviar(9729, corpoM(5, fase.id, alvo.x, alvo.y, dif)), ['ceu', 'castelo'], false);
+      try { if (j.minosModelo) j.minosModelo.voltarEntrada = false; } catch (_) {} fecharJanelas(j, /^minos/);
+      if (g === null) { if (++falhas >= 3) throw new Error('a luta não começou'); await dorme(2000); continue; }
+      falhas = 0; if (g) { v++; seguidas = 0; } else { d++; if (++seguidas >= 2) { fim = `perdeu 2 seguidas no ${DIF_MIMOS[dif]}: escolha uma dificuldade menor`; break; } }
+    }
+    j.socket.enviar(9729, corpoM(2)); fecharJanelas(j, /^minos/);
+    if (!v && !d) { if (fim) throw new Error(fim); throw new JaFeito('sem tentativas hoje'); }
+    if (/^perdeu/.test(fim)) throw new Error(`${v} vitória(s) e ${d} derrota(s) · ${fim}`);
+    return `${v} vitória(s) e ${d} derrota(s)` + (fim ? ' · ' + fim : '');
+  }
+  const ETAPAS_CEU = [['arenaEin', 'Arena dos Einherjars', etapaArenaEin], ['expedicao', 'Expedição de Einherjar', etapaExpedicao], ['caminhoCeu', 'Caminho do Céu', etapaCaminhoCeu]];
+  async function loopCeu(c, ativo) {
+    const res = [];
+    for (const [id, nome, fn] of ETAPAS_CEU) {
+      if (!ativo()) return; if (cc(c, 'ceu_' + id) === false) continue;
+      status(c, nome + '…');
+      try { res.push(`${nome}: ${await fn(c, ativo)}`); } catch (e) { res.push(`${nome}: ${e.message || e}`); if (!(e instanceof JaFeito)) console.warn('[painelLR]', c.nome, nome, e); }
+    }
+    if (ativo()) { status(c, res.length ? res.join(' · ') : 'nada marcado para fazer'); await irCastelo(c.jogo); }
+  }
+  async function loopMimos(c, ativo) {
+    try { status(c, 'Reino dos Mimos: ' + await etapaMimos(c, ativo)); } catch (e) { status(c, 'Reino dos Mimos: ' + (e.message || e)); }
+    if (ativo()) await irCastelo(c.jogo);
+  }
+  function blocoMimos() {
+    const dif = Math.min(4, Math.max(1, +vc('mimosDif') || 1));
+    return barraConta() + `<div class="card"><h3>Dificuldade</h3><div class="campo"><div>Modo de ataque${marca('mimosDif')}<br><small style="color:var(--mut)">se perder 2 seguidas, para e avisa</small></div><select data-c="mimosDif">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === dif ? 'selected' : ''}>${DIF_MIMOS[n]}</option>`).join('')}</select></div>
+      <p style="margin:6px 0 0"><small style="color:var(--mut)">Vale também quando roda nas Diárias.</small></p></div>`;
+  }
+  function blocoCeu() {
+    const est = 'width:76px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit';
+    return barraConta() + `<div class="card"><h3>O que fazer</h3>${sw('ceu_arenaEin', 'Arena dos Einherjars', 'usa as lutas do dia, sempre contra o mais fraco da lista')}
+      ${sw('ceu_expedicao', 'Expedição de Einherjar', 'varredura até a maior fase que você já venceu')}
+      ${sw('ceu_caminhoCeu', 'Caminho do Céu', 'explora de 10 em 10 e luta com o chefe quando chega a 100%')}</div>
+      <div class="card"><h3>Caminho do Céu</h3><div class="campo"><div>Comprar energia por dia${marca('ceuCompras')}<br><small style="color:var(--mut)">0 a 3 vezes · 25 diamantes cada, 100 de energia · usa os vinculados</small></div><input data-c="ceuCompras" type="number" min="0" max="3" value="${Math.min(3, Math.max(0, +vc('ceuCompras') || 0))}" style="${est}"></div>
+      ${sw('ceuDiamante', 'Usar diamante comum se acabar o vinculado', 'só para comprar energia aqui')}</div>
+      <div class="card"><h3>Expedição de Einherjar</h3>${sw('expedAcelerar', 'Acelerar com diamante vinculado', '1 por minuto que falta. Com contrato dos elfos é de graça e já acelera sozinho. Sem acelerar leva até 50 minutos, e aí as Diárias pulam a expedição')}</div>`;
+  }
+
+  // ---------- Pacote Online e baú de tempo online: coleta assim que a contagem acaba ----------
+  setInterval(() => {
+    if (cfg.coletarOnline === false) return;
+    for (const f of document.querySelectorAll('iframe')) {
+      try {
+        const j = jogoSync(f); if (!j || !j.jogador || !j.jogador.id || !j.socket.aberto || !['ceu', 'castelo', 'cidade', 'sala'].includes(cena(j))) continue;
+        const g = j.jogador, ev = j.eventos1, E = j.Escritor, agora = Date.now(); if (!ev) continue;
+        const L = j.__lrOnline || (j.__lrOnline = { bau: 0, pac: 0, ped: 0, erros: 0 });
+        // baú ao lado do personagem (5019), com a mesma regra da janela do jogo
+        if (agora - L.bau > 60000 && (g.nivel | 0) >= 8 && ev.precisaContarBau() && ev.bauRestanteAgora() === 0) {
+          L.bau = agora; const faixa = (g.timeProgress | 0) ? (g.timeGet ? ev.proximaFaixaBau() : 0) : (ev.faixasBau || [])[0] | 0;
+          if (faixa >= 0) { j.socket.enviar(5019, new E().int(1, faixa).bool(3, true).fim()); console.info('[painelLR] baú online', g.apelido, faixa); }
+        }
+        // Pacote Online (atividade tipo 14, 8586: 1 = atualizar, 2 = receber)
+        const at = (g.atividades || []).find(a => a.type === 14), es = at && g.atividadesEstado && g.atividadesEstado.get(at.id); if (!es || !es.packs) continue;
+        const pk = at.packages.map(p => [p.id, es.packs.get(p.id)]).find(([, s]) => s && s.status !== 2); if (!pk) continue;
+        const [id, s] = pk, pedir = (op, a, b) => j.socket.enviar(8586, new E().string(1, a).string(2, b).int(3, op).int(4, 1).fim());
+        if (s.status === 1) { if (agora - L.pac > 60000) { L.pac = agora; pedir(2, at.id, id); console.info('[painelLR] pacote online', g.apelido, id); setTimeout(() => { try { pedir(1, '', ''); } catch (_) {} }, 3000); } }
+        else if (s.countDown > 0 && agora > s.em + s.countDown * 1000 + 2000 && agora - L.ped > 60000) { L.ped = agora; pedir(1, '', ''); }
+      } catch (_) {}
+    }
+  }, 5000);
+
   // ---------- Diárias: faz em sequência o que estiver disponível ----------
   // Horários PvP informados: Coliseu 09–11 e 21–23 · Arena 11–13 e 19–21.
   const JANELAS_PVP = [[6, 8, 'Arena'], [9, 11, 'Coliseu'], [11, 13, 'Arena'], [19, 21, 'Arena'], [21, 23, 'Coliseu']];
@@ -2194,6 +2449,10 @@
       ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => temGuilda(j), etapaGuilda, [12, 59]],
       ['Campanha da guilda', 'campGuilda', () => temGuilda(j), etapaCampanhaGuilda],
       ['Loja da guilda', null, () => temGuilda(j) && querLojaGuilda(c), etapaLojaGuilda],
+      ['Arena dos Einherjars', null, () => (j.jogador.nivel | 0) >= 50 && !!j.torneioFadas, etapaArenaEin],
+      ['Expedição de Einherjar', 'expedicao', () => (j.jogador.nivel | 0) >= 50 && !!j.expedicao && (contratoElfos(j) || cc(c, 'expedAcelerar') === true) /* sem acelerar leva até 50 min: só pela aba Reino do Céu */, etapaExpedicao],
+      ['Caminho do Céu', null, () => (j.jogador.nivel | 0) >= 50, etapaCaminhoCeu],
+      ['Reino dos Mimos', null, () => temGuilda(j), etapaMimos],
       ['Multiplayer (Portal dos Heróis)', 'multi', () => (j.jogador.nivel | 0) >= 20 && !!j.salas, etapaMultiplayer, [5]],
       ['Caminho da Glória', 'gloria', () => !!j._caminhoGloria, etapaGloria, [19]],
       ['Planos: 1 julgamento (missão diária)', 'planos', () => !!j.planos, etapaPlanos, [42]],
@@ -2216,7 +2475,7 @@
       if (!ok) { it.est = 'na'; it.msg = 'não disponível agora'; desenhar(); continue; }
       it.est = 'rodando'; status(c, 'Diárias → ' + it.nome);
       const t0 = Date.now();
-      try { const nota = await fn(c, ativo); if (chave) marcarHoje(c, chave); it.est = 'ok'; it.msg = fn === etapaLojaGuilda && nota ? nota : 'feito em ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + 's'; console.info('[painelLR]', c.nome, it.nome, 'ok'); }
+      try { const nota = await fn(c, ativo); if (chave) marcarHoje(c, chave); it.est = 'ok'; it.msg = typeof nota === 'string' && nota ? nota : 'feito em ' + Math.max(1, Math.round((Date.now() - t0) / 1000)) + 's'; console.info('[painelLR]', c.nome, it.nome, 'ok'); }
       catch (e) {
         if (e instanceof JaFeito) { it.est = 'hoje'; it.msg = 'já feito hoje'; if (chave) marcarHoje(c, chave); }
         else { it.est = 'erro'; it.msg = e.message || String(e); console.warn('[painelLR]', c.nome, it.nome, e); }
@@ -2760,7 +3019,7 @@
   }
 
   // ---------- controle ----------
-  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda });
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda, ceu: loopCeu, mimos: loopMimos });
   async function iniciar(modo) {
     estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
@@ -2807,6 +3066,8 @@
     arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
+    mimos: '<path d="M3 3h18v18H3z"/><path d="M3 9h6v6h6M15 3v6M9 21v-3M15 15h6"/>',
+    ceu: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/><path d="M12 2v2M4 5l1.5 1.5M20 5l-1.5 1.5"/>',
     lojaguilda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M6 14v7h12v-7"/>',
     fazenda: '<path d="M12 21V11"/><path d="M12 11c0-4 3-6 7-6 0 4-3 6-7 6z"/><path d="M12 14c0-3-2.5-5-6-5 0 3 2.5 5 6 5z"/><path d="M4 21h16"/>',
     ganhos: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
@@ -2829,7 +3090,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['ceu', 'Reino do Céu'], ['mimos', 'Reino dos Mimos'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -2839,6 +3100,8 @@
     campanha: { titulo: 'Campanha 10× (energia)', desc: 'Varre a campanha escolhida com toda a energia (20 por rodada) e acelera — de graça com contrato dos elfos, senão com vinculados.', modo: 'campanha' },
     natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Funciona com 1 a 4 contas suas no launcher na mesma equipe (o resto pode ser gente de fora). O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelas outras contas do launcher ou por eliminação (1 de cada cor) e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
     campo: { titulo: 'Campo de Batalha (Pico de Gelo e Fogo)', desc: 'Entra no evento quando ele abre (e entra de novo quando a partida acaba, mesmo sem rodadas com ganhos), vai até a porta da base inimiga e ataca quem aparecer. Se a porta ficar vazia, procura inimigos pelo mapa e depois volta. Morreu: espera renascer na base (15 s) e volta para a porta. Conta vitórias e derrotas das lutas e das partidas.', modo: 'campo' },
+    ceu: { titulo: 'Reino do Céu', desc: 'Faz em sequência o que estiver marcado abaixo: Arena dos Einherjars, Expedição de Einherjar e Caminho do Céu. Volta ao castelo no fim. Também roda junto com as Diárias.', modo: 'ceu' },
+    mimos: { titulo: 'Reino dos Mimos', desc: 'Usa as tentativas grátis do dia na guilda, em alvos aleatórios que ainda não estão em 100%. Nunca compra tentativas. Também roda junto com as Diárias.', modo: 'mimos' },
     lojaguilda: { titulo: 'Loja da guilda', desc: 'Compra os itens que você escolher abaixo com a contribuição da guilda, até a quantidade do dia. O que já foi comprado hoje é descontado.', modo: 'lojaguilda' },
     fazenda: { titulo: 'Fazenda', desc: 'Colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) enquanto o servidor deixar no dia.', modo: 'fazenda' },
     multi: { titulo: 'Multiplayer (Portal dos Heróis)', desc: 'Faz o mapa multiplayer escolhido abaixo do começo ao fim (monstros, portais, chefão final e baú) e repete até acabarem as entradas do dia ou chegar no número de vezes escolhido. Mapas novos que o jogo adicionar aparecem na lista sozinhos.', modo: 'multi' },
@@ -3076,7 +3339,7 @@
   function blocoContas(modo) {
     const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '', ceu: '', mimos: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -3146,7 +3409,7 @@
     const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+vc('campanha') === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${vc('campanha')}</option>`;
     return barraConta() + `<div class="card"><h3>Jogo</h3>
       <div class="campo"${editConta != null ? ' style="opacity:.55"' : ''}><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×${editConta != null ? ' · vale para todas as contas' : ''}</small></div><select data-c="fps" ${editConta != null ? 'disabled' : ''}>${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
+      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('coletarOnline', 'Coletar pacotes online', 'pega o Pacote Online e o baú ao lado do personagem assim que a contagem acaba, em todas as contas abertas')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
       <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'em cada piso que passar, procura o Protetor (do lado do castelo ou um pouco abaixo) e luta com ele antes de seguir')}${sw('planosVoltaRapida', 'Voltar rápido das lutas', 'assim que o resultado da luta chega, volta ao mapa sem esperar a tela final (uns 5 s a menos por luta)')}
@@ -3307,7 +3570,7 @@
   function blocoDiarias() {
     const v = String(vc('multiMapa') || 'auto');
     const op = (val, t) => `<option value="${val}" ${v === String(val) ? 'selected' : ''}>${esc(t)}</option>`;
-    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição, bênção, eremitério)', campGuilda: 'Campanha da guilda', lojaGuilda: 'Loja da guilda (itens escolhidos)', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
+    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição, bênção, eremitério)', campGuilda: 'Campanha da guilda', lojaGuilda: 'Loja da guilda (itens escolhidos)', arenaEin: 'Arena dos Einherjars', expedicao: 'Expedição de Einherjar', caminhoCeu: 'Caminho do Céu', mimos: 'Reino dos Mimos', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
     const marcas = DIARIAS_IDS.map(id => { const on = vc('diaria_' + id) !== false; return `<label class="chip" style="cursor:pointer"><input type="checkbox" data-c="diaria_${id}" ${on ? 'checked' : ''} style="accent-color:#f6c75e">${esc(nomes[id] || id)}${marca('diaria_' + id)}</label>`; }).join('');
     return barraConta() + `<div class="card"><h3>O que rodar nas Diárias</h3>
       <p style="margin:0 0 8px"><small style="color:var(--mut)">Desmarque o que não quer que a automação faça. Vale por conta, como as outras opções.</small></p>
@@ -3370,7 +3633,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });

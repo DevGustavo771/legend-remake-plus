@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.7",
+    "versao": "1.18.9",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "de2fe27211e00d75385a6a7dde04606e20be2860651175e64ee7c3368d97097b",
-    "novidades": "Planos gastam bem menos energia: protetor procurado só perto do castelo e monstro do caminho derrotado quando a volta é maior."
+    "sha256": "4c18b06ae169c1bc1d2b581ca514338777dec38aa42f5212fff2ff6fd89726ed",
+    "novidades": "Novas automações: Arena dos Einherjars, Expedição de Einherjar, Caminho do Céu, Reino dos Mimos e coleta dos pacotes online."
   },
   "launcher": {
     "versao": "1.18.7",
