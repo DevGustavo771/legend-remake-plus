@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, agInterromper: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'arenaEin', 'expedicao', 'caminhoCeu', 'mimos', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -739,6 +739,9 @@
     return TECLA_SLOT[k] ? hud.itemPorNum(TECLA_SLOT[k]) : null;
   }
   // runa não usa 'habilitado'; a vez do jogador é vista pelas habilidades normais da barra
+  // sequências, volta rápida e ressurreição só agem com a automação daquele conteúdo ligada NAQUELA conta; jogando à mão o painel não interfere
+  const MODOS_DE = { pvp: ['pvp'], chefe: ['chefao', 'diarias'], planos: ['planos', 'diarias'] };
+  const automatizando = (id, tipo) => { const r = porConta.get(id); return !!r && MODOS_DE[tipo].includes(r.modo); };
   const modoPet = hud => !!(hud && hud.petCont && hud.petCont.visible);
   const minhaVez = hud => !!(hud && ((modoPet(hud) ? hud.petItens : hud.heroiItens) || []).some(x => x && x.habilitado));
   const pronto = (it, hud) => it && it.visible !== false && it._data && !it.emCd && !it.trancado && (it.runa ? minhaVez(hud) : it.habilitado);
@@ -883,7 +886,9 @@
   // =====================================================================
   // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
   const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
-  const NOVIDADES = { versao: '1.18.8', itens: [
+  const NOVIDADES = { versao: '1.18.12', itens: [
+    ['Eventos por horário', 'Marque os eventos na nova aba e o painel entra sozinho quando abrirem: Chefão Global, Campo de Batalha, Arena e Coliseu. Vem tudo desligado.'],
+    ['Correção importante', 'Sequências de skills e a ressurreição do Chefão agora só agem com a automação ligada. Jogando à mão, o painel não interfere.'],
     ['Reino do Céu automático', 'Nova aba com Arena dos Einherjars (sempre contra o mais fraco), Expedição de Einherjar e Caminho do Céu com os chefes. Também entram nas Diárias.'],
     ['Reino dos Mimos', 'Usa as tentativas grátis da guilda em alvos que ainda não estão em 100%. Tem aba própria, onde você escolhe a dificuldade, e também entra nas Diárias.'],
     ['Pacotes online', 'O Pacote Online e o baú ao lado do personagem são coletados sozinhos quando a contagem acaba. Dá para desligar em Configurações.'],
@@ -1031,7 +1036,7 @@
   setInterval(() => {
     for (const f of document.querySelectorAll('iframe')) {
       try {
-        const j = jogoSync(f); if (!j || !j.jogador || !cc(j.jogador.id, 'chefeRenascer')) continue; const cn = j && j.cena; const ev = cn && cn.evento; const r = ev && ev.renascer;
+        const j = jogoSync(f); if (!j || !j.jogador || !cc(j.jogador.id, 'chefeRenascer') || !automatizando(j.jogador.id, 'chefe')) continue; const cn = j && j.cena; const ev = cn && cn.evento; const r = ev && ev.renascer;
         if (!cn || !cn.raiz || cn.raiz.name !== 'campanha' || !r || r.destroyed || typeof r._enviar !== 'function') continue;
         const p = cn.proprio; if (!p || p.estado !== 1) continue;            // só quando morreu
         if (Date.now() - (ev.__lrPago || 0) < 6000) continue;
@@ -1050,7 +1055,7 @@
         if (!c || !c.raiz || c.raiz.name !== 'batalha') continue;
         // Planos: com o resultado já recebido do servidor, volta ao mapa logo (sem esperar a animação/tela final da luta,
         // que segurava uns 5 s em cada batalha). É o mesmo "voltar" que o jogo usa quando o resultado chega cedo.
-        if (c.resultado && lutaDePlanos(j) && cc(j.jogador && j.jogador.id, 'planosVoltaRapida') !== false && typeof c.voltar === 'function' && !c.__lrVoltou) {
+        if (c.resultado && lutaDePlanos(j) && automatizando(j.jogador && j.jogador.id, 'planos') && cc(j.jogador && j.jogador.id, 'planosVoltaRapida') !== false && typeof c.voltar === 'function' && !c.__lrVoltou) {
           if (!c.__lrResT) c.__lrResT = Date.now();
           else if (Date.now() - c.__lrResT > 1400) { /* tempo para as cartas do prêmio serem pegas */ c.__lrVoltou = true; try { const v = c.voltar.bind(c); c.voltar = () => {}; v(); console.info('[painelLR] planos: luta encerrada, voltando ao mapa', j.jogador && j.jogador.apelido); } catch (e) { console.warn('[painelLR] planos: voltar', e); } }
           continue;
@@ -1058,7 +1063,7 @@
         if (c.acabou) continue;
         const pvp = c.prep && c.prep.battleType === 10;   // salas de Arena/Coliseu
         const idc = j.jogador && j.jogador.id; const seq = String(cc(idc, 'aberturaTeclas') || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
-        if (pvp && cc(idc, 'aberturaPvp') !== false && seq.length) {
+        if (pvp && automatizando(idc, 'pvp') && cc(idc, 'aberturaPvp') !== false && seq.length) {
           const ab = c.__lrAbertura || (c.__lrAbertura = { i: 0, t0: Date.now(), ult: 0 });
           if (ab.i < seq.length && Date.now() - ab.t0 < 30000) {
             if (c.auto) c.definirAuto(false);                       // abertura manual primeiro
@@ -1070,10 +1075,12 @@
           }
         }
         // Chefão Global com sequência de skills (sem Auto): uma sequência no modo personagem e outra no modo pet
-        if (lutaDeChefe(j) && cc(idc, 'chefeModo') === 'rotacao') { rotacaoChefe(j, c); continue; }
-        if (lutaDePlanos(j)) { const sp = teclasDe(cc(idc, 'planosTeclas')); if (sp.length) { rotacaoPlanos(j, c, sp); continue; } }
-        if (cc(idc, 'autoLuta') === false || c.auto) continue;
-        if (typeof c.definirAuto === 'function' && (!c.permiteAuto || c.permiteAuto())) { c.definirAuto(true); console.info('[painelLR] Auto ligado na luta', j.jogador && j.jogador.apelido); }
+        if (lutaDeChefe(j) && automatizando(idc, 'chefe') && cc(idc, 'chefeModo') === 'rotacao') { rotacaoChefe(j, c); continue; }
+        if (lutaDePlanos(j) && automatizando(idc, 'planos')) { const sp = teclasDe(cc(idc, 'planosTeclas')); if (sp.length) { rotacaoPlanos(j, c, sp); continue; } }
+        if (cc(idc, 'autoLuta') === false) continue;
+        if (c.auto) { c.__lrAutoUma = true; continue; }
+        if (c.__lrAutoUma && !porConta.has(idc)) continue;          // jogando à mão: liga o Auto só no começo da luta; se você desligar, fica desligado
+        if (typeof c.definirAuto === 'function' && (!c.permiteAuto || c.permiteAuto())) { c.definirAuto(true); c.__lrAutoUma = true; console.info('[painelLR] Auto ligado na luta', j.jogador && j.jogador.apelido); }
       } catch (_) {}
     }
   }, 400);
@@ -1244,7 +1251,7 @@
   let historico = (() => { try { return JSON.parse(localStorage[HIST_CHAVE] || '[]'); } catch (_) { return []; } })();
   const salvarHist = () => { try { if (historico.length > 1000) historico = historico.slice(-1000); localStorage[HIST_CHAVE] = JSON.stringify(historico); } catch (_) {} };
   // horários: Arena 6h–8h, 11h–13h e 19h–21h · Coliseu 9h–11h e 21h–23h
-  const tipoPvp = t => { const h = new Date(t).getHours(); return (h >= 9 && h < 11) || (h >= 21 && h < 23) ? 'Coliseu' : (h >= 6 && h < 8) || (h >= 11 && h < 13) || (h >= 19 && h < 21) ? 'Arena' : 'PvP'; };
+  const tipoPvp = t => { const h = new Date(t).getHours(); return (h >= 9 && h < 11) || (h >= 21 && h < 23) ? 'Coliseu' : (h >= 6 && h < 8) || (h >= 11 && h < 13) || (h >= 19 && h < 21) || h >= 23 || h < 1 ? 'Arena' : 'PvP'; };
   // procura o poder de um jogador nos dados que o jogo já tem carregados (salas, listas)
   function poderConhecido(j, userId) {
     let achado = 0; const vistos = new Set();
@@ -1322,9 +1329,9 @@
           const r1 = porConta.get(r.id);
           if (r.modo && r.modo !== 'pvp' && r1 && r1.token === r.token) {
             const c = { id: j.jogador.id, nome: j.jogador.apelido || ('#' + j.jogador.id), jogo: j, frame: f };
-            const ativo = () => { const x = porConta.get(r.id); return !!x && x.token === r.token; }; c.ativo = ativo;
-            const fn = LOOPS()[r.modo];
-            if (fn) setTimeout(() => fn(c, ativo).catch(e => status(c, 'Erro: ' + e.message)), 5000);
+            const ev = EVENTOS_AGENDA.find(e => e.id === r1.agenda);
+            if (r1.preparando) porConta.delete(r.id);                       // a agenda tenta de novo sozinha
+            else setTimeout(() => { const x = porConta.get(r.id); if (x && x.token === r.token) rodarConta(c, r.modo, ev); }, 5000);
           }
         }
       } catch (_) {}
@@ -1994,6 +2001,7 @@
         await dorme(15000); continue;
       }
       if (nome !== 'castelo') { status(c, 'Campo de Batalha: voltando ao castelo para entrar'); await irCastelo(j); await dorme(1500); continue; }
+      { const rg = porConta.get(c.id); if (rg && rg.agenda && n <= 0) { status(c, 'Campo de Batalha: rodadas com ganhos de hoje concluídas ✔'); return; } }   // pela agenda, só com ganhos
       confirmarEntradaSemGanhos(j); j.__lrCampoAuto = true;
       if (Date.now() - pediu > 20000) {
         pediu = Date.now();
@@ -3018,6 +3026,109 @@
     try { await B.sair(); } catch (_) {}
   }
 
+  // =====================================================================
+  // Agenda: entra sozinho nos eventos com horário, só nas contas em que a pessoa marcou (tudo vem desligado).
+  // A ordem abaixo é a prioridade quando dois abrem juntos; o de menor prioridade volta depois, se ainda estiver aberto.
+  // =====================================================================
+  const horaJogo = j => new Date((j && j.jogador && +j.jogador.horaServidor) || Date.now());
+  // "06:00,08:00|11:00,13:00" (tabela do próprio jogo) → está dentro de alguma janela, com pelo menos `folga` minutos pela frente?
+  function dentroDaJanela(j, chave, padrao, folga) {
+    let txt = ''; try { const t = j.dados.tabelas.get('ConfigInfo'); txt = t && t[chave] ? String(t[chave].ConfigValue) : ''; } catch (_) {}
+    const d = horaJogo(j), m = d.getHours() * 60 + d.getMinutes(), min = x => { const [h, n] = x.split(':').map(Number); return h * 60 + (n || 0); };
+    return (/\d+:\d+,\d+:\d+/.test(txt) ? txt : padrao).split('|').some(p => { const [a, b] = p.split(','); if (!a || !b) return false; const i = min(a); let f = min(b); if (f <= i) f += 1440; return [m, m + 1440].some(x => x >= i && x < f - folga); });
+  }
+  const EVENTOS_AGENDA = [
+    { id: 'chefao', nome: 'Chefão Global', modo: 'chefao', sub: 'entra na hora em que abre e volta ao castelo quando fecha', aberto: j => !!(j.chefeMundial && j.chefeMundial.aberto()), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
+    { id: 'campo', nome: 'Campo de Batalha', modo: 'campo', sub: 'nas horas em que abre, só enquanto houver rodadas com ganhos', aberto: j => janelaCampo(j).aberto && (j.jogador.warFieldCount | 0) > 0, dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
+    { id: 'arena', nome: 'Arena', modo: 'pvp', sub: '6h às 8h, 11h às 13h, 19h às 21h e 23h à 1h', aberto: j => dentroDaJanela(j, 'MatchTime', '06:00,08:00|11:00,13:00|19:00,21:00|23:00,01:00', 2), dentro: j => cena(j) === 'batalha' },
+    { id: 'coliseu', nome: 'Coliseu', modo: 'pvp', sub: '9h às 11h e 21h às 23h', aberto: j => dentroDaJanela(j, 'MatchOfVehicleTime', '09:00,11:00|21:00,23:00', 2), dentro: j => cena(j) === 'batalha' },
+  ];
+  // feito: conta|evento já atendido nesta abertura · fechou: desde quando está fechado · retomar: o que a pessoa tinha deixado rodando
+  const agenda = { feito: new Set(), fechou: new Map(), retomar: new Map(), pedido: new Map(), falhas: new Map() };
+  const marcarAgenda = (id, ev) => { agenda.feito.add(id + '|' + ev); };
+  // a pessoa mandou parar (ou trocou à mão): não entra de novo nos eventos que já estão abertos
+  function agendaDispensar(id) { agenda.retomar.delete(id); for (const e of EVENTOS_AGENDA) if (cc(id, 'ag_' + e.id) === true && !agenda.fechou.has(id + '|' + e.id)) marcarAgenda(id, e.id); }
+  function agendaTerminou(c, ev) {
+    marcarAgenda(c.id, ev.id);
+    const m = agenda.retomar.get(c.id); if (!m) return;
+    // espera um pouco: se outro evento marcado estiver aberto, ele entra primeiro e a automação antiga volta depois dele
+    if (EVENTOS_AGENDA.some(e => cc(c.id, 'ag_' + e.id) === true && !agenda.feito.has(c.id + '|' + e.id) && !agenda.fechou.has(c.id + '|' + e.id))) return;
+    agenda.retomar.delete(c.id); toast(`${c.nome}: ${ev.nome} terminou, voltando para ${(AUTOMACOES[m] || {}).titulo || m}.`);
+    setTimeout(async () => { if (porConta.has(c.id)) return; const k = (await contas()).find(x => x.id === c.id); if (k && !porConta.has(c.id)) { await irCastelo(k.jogo); if (!porConta.has(c.id)) rodarConta(k, m); } }, 3000);
+  }
+  async function agendaEntrar(c, ev) {
+    const antiga = porConta.get(c.id), j = c.jogo, token = {};
+    // aviso de 15 s: clicar em Parar cancela
+    porConta.set(c.id, { modo: ev.modo, token, agenda: ev.id, preparando: true }); const meu = () => { const r = porConta.get(c.id); return !!r && r.token === token; };
+    if (antiga && !antiga.agenda) agenda.retomar.set(c.id, antiga.modo);
+    estado.placar.delete(c.id); placar(c).modo = ev.modo; atualizarModo();
+    toast(`${c.nome}: ${ev.nome} — entrando em 15 segundos. Para cancelar, clique em Parar.`);
+    let livre = !antiga || !antiga.fim; if (antiga && antiga.fim) antiga.fim.then(() => { livre = true; });
+    for (let t = 15; t > 0 && meu(); t--) { status(c, `${ev.nome}: entrando em ${t}s`); await dorme(1000); }
+    // deixa a automação anterior e a luta atual terminarem antes de sair do lugar
+    for (const t0 = Date.now(); meu() && Date.now() - t0 < 300000 && (cena(j) === 'batalha' || (!livre && Date.now() - t0 < 120000)); await dorme(500)) status(c, `${ev.nome}: esperando terminar o que estava fazendo`);
+    if (!meu()) return;
+    for (let n = 0; n < 3 && meu() && cena(j) !== 'castelo'; n++) { await irCastelo(j); await esperaCena(j, 'castelo', 12000); }
+    if (!meu()) return;
+    if (cena(j) !== 'castelo') { // sem marcar: tenta na próxima volta, até 3 vezes
+      const k = c.id + '|' + ev.id, n = (agenda.falhas.get(k) || 0) + 1; agenda.falhas.set(k, n);
+      porConta.delete(c.id); atualizarModo(); status(c, `${ev.nome}: não consegui voltar ao castelo` + (n < 3 ? ', tento de novo' : ', desisti desta vez'));
+      if (n >= 3) { agenda.falhas.delete(k); agendaTerminou(c, ev); } return;
+    }
+    if (ev.modo === 'pvp' && cfg.dividirPvp !== false && (await contas()).length > 1) { if (!grade.on) ligarGrade(true); }
+    if (meu()) rodarConta(c, ev.modo, ev);
+  }
+  async function agendaVolta() {
+    for (const c of await contas()) {
+      try {
+        const j = c.jogo; if (!j || !j.jogador || !j.socket || !j.socket.aberto || !j.cena || !j.cena.raiz) continue;
+        const marcados = EVENTOS_AGENDA.filter(e => cc(c.id, 'ag_' + e.id) === true); const r = porConta.get(c.id);
+        // o jogo só atualiza o estado do chefão quando alguém pergunta
+        if (Date.now() - (agenda.pedido.get(c.id) || 0) > 45000 && marcados.some(e => e.id === 'chefao')) {
+          agenda.pedido.set(c.id, Date.now());
+          try { if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
+        }
+        for (const e of EVENTOS_AGENDA) {
+          const k = c.id + '|' + e.id; let ab = false; try { ab = e.aberto(j); } catch (_) {}
+          if (ab) agenda.fechou.delete(k);
+          else { if (!agenda.fechou.has(k)) agenda.fechou.set(k, Date.now()); if (Date.now() - agenda.fechou.get(k) > 60000) agenda.feito.delete(k); }
+        }
+        // evento que a agenda começou já fechou e a conta não está mais dentro dele: encerra
+        if (r && r.agenda && !r.preparando) {
+          const e = EVENTOS_AGENDA.find(x => x.id === r.agenda), f = agenda.fechou.get(c.id + '|' + r.agenda);
+          if (e && f && Date.now() - f > 60000 && !e.dentro(j)) {
+            porConta.delete(c.id); atualizarModo(); try { j.salas.cancelarBusca && j.salas.cancelarBusca(); } catch (_) {}
+            status(c, `${e.nome}: encerrado`); await irCastelo(j); agendaTerminou(c, e); continue;
+          }
+        }
+        if (r && r.preparando) continue;
+        const ev = marcados.find(e => !agenda.fechou.has(c.id + '|' + e.id) && !agenda.feito.has(c.id + '|' + e.id)); if (!ev) continue;
+        if (r) {
+          if (r.modo === ev.modo) { if (!r.agenda) marcarAgenda(c.id, ev.id); continue; }                    // já está nisso
+          if (r.agenda && EVENTOS_AGENDA.findIndex(e => e.id === r.agenda) < EVENTOS_AGENDA.indexOf(ev)) continue;   // o atual tem prioridade
+          if (!r.agenda && cc(c.id, 'agInterromper') === false) continue;
+          if (r.modo === 'natal' && j.equipeNatal && j.equipeNatal.ativa) continue;
+          if (['multi', 'campo', 'chefao'].includes(r.modo) && ['campanha', 'batalha'].includes(cena(j))) continue;   // no meio de uma partida: espera sair
+        } else if (!['castelo', 'ceu', 'cidade'].includes(cena(j))) continue;   // jogando à mão: não tira de luta, sala ou mapa
+        agendaEntrar(c, ev).catch(e => { console.warn('[painelLR] agenda', c.nome, e); const x = porConta.get(c.id); if (x && x.preparando) { porConta.delete(c.id); atualizarModo(); } });
+      } catch (e) { console.warn('[painelLR] agenda', c.nome, e); }
+    }
+  }
+  let agendaRodando = false;
+  setInterval(() => { if (agendaRodando) return; agendaRodando = true; agendaVolta().catch(() => {}).finally(() => { agendaRodando = false; }); }, 5000);
+  function blocoAgenda() {
+    const l = contasAbertas(), agora = [];
+    for (const f of document.querySelectorAll('iframe')) {
+      const j = jogoSync(f); if (!j || !j.jogador || !j.jogador.id) continue; const id = j.jogador.id;
+      const on = EVENTOS_AGENDA.filter(e => cc(id, 'ag_' + e.id) === true); const ab = on.filter(e => { try { return e.aberto(j); } catch (_) { return false; } });
+      agora.push(`<p style="margin:6px 0 0"><b>${esc(j.jogador.apelido || '#' + id)}</b><br><small style="color:var(--mut)">${on.length ? (ab.length ? 'aberto agora: ' + ab.map(e => esc(e.nome) + (agenda.feito.has(id + '|' + e.id) ? ' (já atendido)' : '')).join(', ') : 'esperando o próximo horário') : 'nada marcado'}</small></p>`);
+    }
+    return `<div class="card"><h3>Entrar sozinho nos eventos</h3><p>Deixe o launcher aberto com a conta logada. Quando um evento marcado abrir, o painel avisa 15 segundos antes e entra.</p>${l.length ? agora.join('') : ''}</div>`
+      + barraConta() + `<div class="card"><h3>Eventos</h3>${EVENTOS_AGENDA.map(e => sw('ag_' + e.id, e.nome, e.sub)).join('')}</div>
+      <div class="card"><h3>Se a conta estiver ocupada</h3>${sw('agInterromper', 'Interromper e voltar depois', 'espera a luta atual acabar, faz o evento e retoma a automação que estava rodando. Desligado: só entra se a conta estiver livre')}
+      <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Chefão, Campo de Batalha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
+  }
+
   // ---------- controle ----------
   const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda, ceu: loopCeu, mimos: loopMimos });
   async function iniciar(modo) {
@@ -3028,19 +3139,26 @@
     estado.msg = '';
     if (modo === 'pvp' && cfg.dividirPvp !== false && !grade.on) ligarGrade(true);
     if (modo === 'natal' && !grade.on) ligarGrade(true);   // as contas precisam andar ao mesmo tempo
-    for (const c of lista) {
+    for (const c of lista) { const r = porConta.get(c.id); if (r && r.agenda) agendaDispensar(c.id); agenda.retomar.delete(c.id); rodarConta(c, modo); }
+    atualizarModo(); desenhar();
+  }
+  // roda uma automação em uma conta; ev = evento da agenda que pediu (vazio quando foi a pessoa)
+  function rodarConta(c, modo, ev) {
       // a conta troca de automação: o token novo faz a anterior parar sozinha só nela
-      const token = {}; porConta.set(c.id, { modo, token });
+      const token = {}, reg = { modo, token, agenda: ev ? ev.id : null }; porConta.set(c.id, reg);
       const ativo = () => { const r = porConta.get(c.id); return !!r && r.token === token; };
       c.ativo = ativo;
       estado.placar.delete(c.id); const p = placar(c); p.modo = modo;
-      LOOPS()[modo](c, ativo).catch(e => status(c, 'Erro: ' + e.message)).finally(() => { const r = porConta.get(c.id); if (r && r.token === token) { porConta.delete(c.id); atualizarModo(); desenhar(); } });
-    }
+      reg.fim = LOOPS()[modo](c, ativo).catch(e => status(c, 'Erro: ' + e.message)).finally(() => {
+        const r = porConta.get(c.id), meu = !!r && r.token === token; if (meu) porConta.delete(c.id);
+        if (meu) { atualizarModo(); desenhar(); if (ev) agendaTerminou(c, ev); }
+      });
     atualizarModo(); desenhar();
   }
   // parar(modo): só as contas daquela automação; parar(): todas
   function parar(modo) {
-    for (const [id, r] of [...porConta]) if (!modo || r.modo === modo) porConta.delete(id);
+    for (const [id, r] of [...porConta]) if (!modo || r.modo === modo) { porConta.delete(id); agendaDispensar(id); }
+    if (!modo) for (const id of [...vistas.keys()]) agendaDispensar(id);
     if (!modo) window.__botParar = true;
     atualizarModo(); desenhar();
   }
@@ -3066,6 +3184,7 @@
     arredores: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
+    agenda: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"/>',
     mimos: '<path d="M3 3h18v18H3z"/><path d="M3 9h6v6h6M15 3v6M9 21v-3M15 15h6"/>',
     ceu: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/><path d="M12 2v2M4 5l1.5 1.5M20 5l-1.5 1.5"/>',
     lojaguilda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M6 14v7h12v-7"/>',
@@ -3089,7 +3208,7 @@
 
   // Seções (ordem do trilho) e automações
   const SECOES = [
-    ['contas', 'Contas'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
+    ['contas', 'Contas'], ['agenda', 'Eventos por horário'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
     ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['ceu', 'Reino do Céu'], ['mimos', 'Reino dos Mimos'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
@@ -3409,7 +3528,7 @@
     const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+vc('campanha') === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${vc('campanha')}</option>`;
     return barraConta() + `<div class="card"><h3>Jogo</h3>
       <div class="campo"${editConta != null ? ' style="opacity:.55"' : ''}><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×${editConta != null ? ' · vale para todas as contas' : ''}</small></div><select data-c="fps" ${editConta != null ? 'disabled' : ''}>${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto sempre que uma luta começa com ele desligado')}${sw('coletarOnline', 'Coletar pacotes online', 'pega o Pacote Online e o baú ao lado do personagem assim que a contagem acaba, em todas as contas abertas')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
+      ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto no começo da luta, também quando você joga à mão; se desligar o Auto durante a luta, ele respeita')}${sw('coletarOnline', 'Coletar pacotes online', 'pega o Pacote Online e o baú ao lado do personagem assim que a contagem acaba, em todas as contas abertas')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
       <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
       <div class="card"><h3>Planos</h3>${sw('protetor', 'Conquistar protetores', 'em cada piso que passar, procura o Protetor (do lado do castelo ou um pouco abaixo) e luta com ele antes de seguir')}${sw('planosVoltaRapida', 'Voltar rápido das lutas', 'assim que o resultado da luta chega, volta ao mapa sem esperar a tela final (uns 5 s a menos por luta)')}
@@ -3633,7 +3752,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
