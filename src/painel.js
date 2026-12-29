@@ -886,13 +886,14 @@
   // =====================================================================
   // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
   const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
-  const NOVIDADES = { versao: '1.18.12', itens: [
+  const NOVIDADES = { versao: '1.18.13', itens: [
+    ['Bot de Planos mais esperto', 'Só luta com monstro quando ele é o único caminho, e escolhe o que abre passagem com menos lutas. Também passa por cima das saídas do piso em vez de travar nelas.'],
     ['Eventos por horário', 'Marque os eventos na nova aba e o painel entra sozinho quando abrirem: Chefão Global, Campo de Batalha, Arena e Coliseu. Vem tudo desligado.'],
     ['Correção importante', 'Sequências de skills e a ressurreição do Chefão agora só agem com a automação ligada. Jogando à mão, o painel não interfere.'],
     ['Reino do Céu automático', 'Nova aba com Arena dos Einherjars (sempre contra o mais fraco), Expedição de Einherjar e Caminho do Céu com os chefes. Também entram nas Diárias.'],
     ['Reino dos Mimos', 'Usa as tentativas grátis da guilda em alvos que ainda não estão em 100%. Tem aba própria, onde você escolhe a dificuldade, e também entra nas Diárias.'],
     ['Pacotes online', 'O Pacote Online e o baú ao lado do personagem são coletados sozinhos quando a contagem acaba. Dá para desligar em Configurações.'],
-    ['Planos gastando menos energia', 'O protetor é procurado só perto do castelo, e o monstro do caminho é derrotado quando dar a volta sairia mais caro.'],
+    ['Planos gastando menos energia', 'O protetor é procurado só perto do castelo e a busca vai direto para onde cada transmissor costuma aparecer.'],
     ['Launcher que se atualiza', 'A partir da 1.18.7, o próprio launcher baixa a versão nova e troca sozinho ao clicar em Reiniciar o launcher.'],
   ] };
   function mostrarNovidades(forcar) {
@@ -2601,7 +2602,8 @@
     // opção: conquistar o Protetor de cada piso (derrotar = ocupar a camada). Desligado: só luta se for a única passagem.
     const ALVOS_EXTRAS = opt.protetor ? [...TESOUROS, 14] : TESOUROS;
     const PASSAVEIS = [10, 11, 15, 998];   // baú de prata, tesouros perdidos e a base de entrada: pode pisar
-    const livre = c => c && (!c.eventId || PASSAVEIS.includes(tipoEv(c)));
+    const SAIDAS = [3, 62, 72, 92]; const saida = c => !!c && SAIDAS.includes(tipoEv(c));   // volta para o outro piso: dá para passar por cima; só funciona se clicar nela
+    const livre = c => c && (!c.eventId || PASSAVEIS.includes(tipoEv(c)) || saida(c));
     const vizinhos = (x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
 
     // BFS pelos quadrados conhecidos e livres; devolve {dist, pai}
@@ -2631,15 +2633,17 @@
       while (Date.now() - t0 < 4000) { if (W().posX === x && W().posY === y) return true; if (cena() === 'batalha') return false; await dorme(40); }
       return false;
     }
-    async function chegar() {
+    async function chegar(n0 = 1e9) {
       const w = W(); const c0 = celula(w.posX, w.posY), ev0 = c0 && c0.eventId; P.enviarPlanos(j, P.OP.ANDAR, [w.posX, w.posY]);
       // até 900 ms, mas sai assim que o servidor responde: luta, janela de evento ou o quadrado mudou
-      if (!ev0) { if (await esperarCena('batalha', 200)) { log('luta'); await depoisDaLuta(); } return; }   // quadrado vazio: não há o que ativar
+      // quadrado vazio: não há o que ativar, só espera o mapa em volta aparecer
+      if (!ev0) { for (const t = Date.now(); Date.now() - t < 200 && grade().length <= n0; await dorme(25)) if (cena() === 'batalha') { log('luta'); await depoisDaLuta(); return; } return; }
       const t0 = Date.now(); await dorme(120);
       while (Date.now() - t0 < 900) { if (cena() === 'batalha' || [...j.janelas.keys()].includes('planos:evento')) break; const c1 = celula(w.posX, w.posY); if (ev0 && (!c1 || c1.eventId !== ev0)) break; await dorme(50); }
       if (cena() === 'batalha' || await esperarCena('batalha', 250)) { log('luta'); await depoisDaLuta(); }
     }
-    async function passo(x, y, ativar = false) {
+    // revisar: para no meio do caminho assim que o mapa revela algo novo, para refazer a rota
+    async function passo(x, y, ativar = false, revisar = false) {
       const w = W(); if (w.posX === x && w.posY === y) { if (ativar) await chegar(); return true; }
       const { dist, pai } = bfs();
       let rota;
@@ -2649,10 +2653,14 @@
         if (viz === undefined) return false;
         rota = [...caminho(pai, viz), [x, y]];
       }
+      let n0 = grade().length;
       for (const [px, py] of rota) {
+        n0 = grade().length;
         if (!await umPasso(px, py)) { if (cena() === 'batalha') { log('luta no caminho'); await depoisDaLuta(); } return false; }
+        if (revisar && grade().length > n0) return true;
       }
-      await chegar();
+      if (!ativar && saida(celula(x, y))) return true;   // parou em cima de uma saída só de passagem: não clica nela
+      await chegar(n0);
       return true;
     }
     async function depoisDaLuta() {
@@ -2686,67 +2694,85 @@
       if (tipos.includes(8)) return (x, y) => Math.abs(x - b.x) <= 2 || y >= Math.floor(Hd * 2 / 3) ? 1 : 0.3;
       return null;
     }
-    // rotas que podem atravessar um monstro quando dar a volta sairia mais caro (a luta não gasta energia, cada passo gasta)
-    const jaTentou = new Set(); const chaveMonstro = (x, y) => W().layerId + ':' + x + ',' + y;
-    const monstroNoCaminho = c => !!c && [2, 13].includes(tipoEv(c)) && !jaTentou.has(chaveMonstro(c.x, c.y));
-    function bfsLutando() {
-      const w = W(); const [Wd, Hd] = tamanho(); const ini = w.posX + ',' + w.posY;
-      const dist = new Map([[ini, 0]]), pai = new Map(), feito = new Set();
-      for (;;) {
-        let k = null, d = 1e9; for (const [q, v] of dist) if (!feito.has(q) && v < d) { d = v; k = q; }
-        if (k === null) break; feito.add(k);
-        const [x, y] = k.split(',').map(Number);
-        for (const [nx, ny] of vizinhos(x, y)) {
-          if (nx < 0 || ny < 0 || nx >= Wd || ny >= Hd) continue;
-          const c = celula(nx, ny); const m = monstroNoCaminho(c); if (!m && !livre(c)) continue;
-          const nk = nx + ',' + ny, nd = d + (m ? 2 : 1);   // monstro vale 1 passo a mais: luta só se a volta for mais longa
-          if (nd < (dist.has(nk) ? dist.get(nk) : 1e9)) { dist.set(nk, nd); pai.set(nk, k); }
-        }
+    // Monstros são parede enquanto existir outro jeito de chegar, contando a parte escura do mapa como passagem possível.
+    // Só quando o objetivo está mesmo fechado o bot luta, e com o monstro que leva até ele com menos lutas.
+    const tentativas = new Map(); const chaveMonstro = c => W().layerId + ':' + c.x + ',' + c.y;
+    const barreira = c => !!c && [2, 13, 14].includes(tipoEv(c)) && !c.occupied && (tentativas.get(chaveMonstro(c)) | 0) < 2;
+    const mapaVisto = () => new Map(grade().map(c => [c.x + ',' + c.y, c]));
+    // objetivos da busca: o alvo já visto, ou os quadrados escuros onde ele pode estar (com o "desconto" de cada um)
+    function metas(alvo, peso) {
+      if (alvo) return [[alvo.x, alvo.y, 0]];
+      const [Wd, Hd] = tamanho(), v = mapaVisto(), r = [];
+      for (let y = 0; y < Hd; y++) for (let x = 0; x < Wd; x++) if (!v.has(x + ',' + y)) { const p = peso ? peso(x, y) : 1; if (p > 0) r.push([x, y, (1 - p) * 5]); }
+      return r;
+    }
+    // distância de cada quadrado até a meta mais próxima, andando só por quadrado livre ou escuro
+    function distanciaAte(lista) {
+      const [Wd, Hd] = tamanho(), v = mapaVisto(), dist = new Map(), filas = [];
+      const poe = (k, d) => { if (d >= (dist.has(k) ? dist.get(k) : 1e9)) return; dist.set(k, d); (filas[Math.ceil(d)] = filas[Math.ceil(d)] || []).push(k); };
+      for (const [x, y, c] of lista) poe(x + ',' + y, c);
+      for (let n = 0; n < filas.length; n++) for (let i = 0; filas[n] && i < filas[n].length; i++) {
+        const k = filas[n][i], d = dist.get(k); if (Math.ceil(d) !== n) continue; const [x, y] = k.split(',').map(Number);
+        for (const [a, b] of vizinhos(x, y)) { if (a < 0 || b < 0 || a >= Wd || b >= Hd) continue; const q = a + ',' + b, c = v.get(q); if (c && !livre(c)) continue; poe(q, d + 1); }
       }
-      return { dist, pai };
+      return dist;
     }
-    // anda até x,y; se a rota passa por um monstro, vai até ele, luta e devolve true (quem chamou recalcula o caminho)
-    async function lutarNaRota(pai, alvo) {
-      const m = caminho(pai, alvo).find(([x, y]) => monstroNoCaminho(celula(x, y))); if (!m) return false;
-      const c = celula(m[0], m[1]); jaTentou.add(chaveMonstro(m[0], m[1]));
-      log('monstro no caminho: lutando com', nomeEv(c), 'em', m[0], m[1], 'para não dar a volta');
-      await pisarEm(c);
-      const agora = celula(m[0], m[1]);
-      if (agora && [2, 13].includes(tipoEv(agora)) && await esperarCena('batalha', 4000)) await depoisDaLuta();
-      return true;
-    }
-    // melhor quadrado para andar: o que fica no caminho mais curto até um quadrado ainda não visto da região
-    function fronteiraNaRegiao(dist, peso, soPerto) {
-      const [Wd, Hd] = tamanho(); const vistos = new Set(grade().map(c => c.x + ',' + c.y)); const faltam = [];
-      for (let y = 0; y < Hd; y++) for (let x = 0; x < Wd; x++) { const p = peso(x, y); if (p > 0 && !vistos.has(x + ',' + y)) faltam.push([x, y, p]); }
-      if (!faltam.length) return null;
-      let melhor = null;
+    // melhor quadrado para andar: perto de mim, no rumo do objetivo e que revela mais mapa
+    function melhorFronteira(dist, lista, peso, maxFalta) {
+      const [Wd, Hd] = tamanho(), v = mapaVisto(), ate = distanciaAte(lista); let melhor = null;
       for (const [k, d] of dist) {
-        if (d === 0) continue;
+        if (d === 0 || !ate.has(k)) continue;
         const [x, y] = k.split(',').map(Number); let ganho = 0, abre = false;
-        for (const [nx, ny] of vizinhos(x, y)) if (nx >= 0 && ny >= 0 && nx < Wd && ny < Hd && !vistos.has(nx + ',' + ny)) { abre = true; ganho += peso(nx, ny); }
+        for (const [a, b] of vizinhos(x, y)) if (a >= 0 && b >= 0 && a < Wd && b < Hd && !v.has(a + ',' + b)) { abre = true; ganho += peso ? peso(a, b) : 1; }
         if (!abre) continue;
-        let falta = 1e9; for (const [fx, fy, p] of faltam) falta = Math.min(falta, Math.abs(fx - x) + Math.abs(fy - y) + (1 - p) * 5);
-        if (soPerto && falta > 3) continue;
-        const custo = d + falta * 1.5 - ganho * 0.6;
-        if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
+        const falta = ate.get(k); if (maxFalta && falta > maxFalta) continue;
+        const custo = d + falta * 1.5 - ganho * 0.6 + (saida(v.get(k)) ? 2 : 0); if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
       }
       return melhor;
     }
+    // Objetivo fechado: rota com o menor número de lutas (e depois de passos) até ele. Devolve o primeiro monstro dessa rota, ou null.
+    const INSISTIR = 30;
+    function monstroQueAbre(lista) {
+      const [Wd, Hd] = tamanho(), v = mapaVisto(), w = W(), ini = w.posX + ',' + w.posY, fim = new Map(lista.map(([x, y, c]) => [x + ',' + y, c]));
+      const custo = new Map([[ini, 0]]), pai = new Map(), feito = new Set(); let melhor = null;
+      for (;;) {
+        let k = null, c = 1e9; for (const [q, n] of custo) if (!feito.has(q) && n < c) { c = n; k = q; }
+        if (k === null || (melhor && c >= melhor.c)) break; feito.add(k);
+        if (fim.has(k) && k !== ini) { const t = c + fim.get(k); if (!melhor || t < melhor.c) melhor = { c: t, k }; }
+        const [x, y] = k.split(',').map(Number);
+        for (const [a, b] of vizinhos(x, y)) {
+          if (a < 0 || b < 0 || a >= Wd || b >= Hd) continue; const q = a + ',' + b, cel = v.get(q), luta = barreira(cel) && !fim.has(q);
+          if (cel && !luta && !livre(cel) && !fim.has(q)) continue;
+          const n = c + (luta ? 1000 : cel ? 1 : 1.5); if (n < (custo.has(q) ? custo.get(q) : 1e9)) { custo.set(q, n); pai.set(q, k); }
+        }
+      }
+      if (!melhor) return null;
+      for (const [x, y] of caminho(pai, melhor.k)) { const cel = v.get(x + ',' + y); if (!cel) return null; if (barreira(cel) && !fim.has(x + ',' + y)) { const rota = caminho(pai, melhor.k); return { c: cel, lutas: rota.filter(([a, b]) => barreira(v.get(a + ',' + b)) && !fim.has(a + ',' + b)).length, passos: rota.length }; } }
+      return null;
+    }
+    async function abrirPassagem(c) {
+      // o mapa pode chegar atrasado: espera um pouco e, se apareceu quadrado novo, refaz a conta antes de lutar
+      const n0 = grade().length; for (let i = 0; i < 12; i++) { await dorme(50); if (grade().length > n0) return; }
+      const k = chaveMonstro(c); tentativas.set(k, (tentativas.get(k) | 0) + 1);
+      log('único caminho: lutando com', nomeEv(c), 'em', c.x, c.y);
+      const eraJulgamento = tipoEv(c) === 2, ev0 = c.eventId;   // lido antes: depois da luta o quadrado some
+      await pisarEm(c);
+      const agora = celula(c.x, c.y);
+      if (agora && agora.eventId === ev0 && await esperarCena('batalha', 6000)) await depoisDaLuta();
+      const depois = celula(c.x, c.y); if (eraJulgamento && (!depois || depois.eventId !== ev0)) julgamentosLutados++;
+    }
     async function explorarAte(tipos, limiteEnergia = 300, preferir = null, opcoes = {}) {
-      const e0 = pm.energyLeft, passos0 = passosDados; const peso = regiaoDe(tipos);
-      for (let iter = 0; iter < 200; iter++) {
+      const e0 = pm.energyLeft, passos0 = passosDados; const peso = regiaoDe(tipos); let lutasRegiao = 0;
+      for (let iter = 0; iter < 300; iter++) {
         if (cena() !== 'planos') throw new Error('saiu do plano');
         if (opcoes.parar && opcoes.parar()) return null;
         const alvo = grade().find(c => tipos.includes(tipoEv(c)));
-        let { dist, pai } = bfsLutando();
+        const { dist, pai } = bfs();
         // tesouros visíveis: coleta todos (pode abrir batalha — prêmio especial — normal)
         const tesouro = !opcoes.semTesouros && (opcoes.comTesouros || !tipos.includes(P.EV.MINA)) && grade().filter(c => ALVOS_EXTRAS.includes(tipoEv(c)) && !coletados.has(c.x + ',' + c.y + ',' + W().layerId))
           .map(c => ({ c, d: Math.min(...vizinhos(c.x, c.y).map(([a, b]) => dist.get(a + ',' + b) ?? 1e9), dist.get(c.x + ',' + c.y) ?? 1e9) }))
           .filter(o => o.d < 1e9).sort((a, b) => a.d - b.d)[0];
         if (tesouro) {
-          const perto = vizinhos(tesouro.c.x, tesouro.c.y).map(([a, b]) => a + ',' + b).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0];
-          if (perto !== undefined && await lutarNaRota(pai, perto)) continue;
           coletados.add(tesouro.c.x + ',' + tesouro.c.y + ',' + W().layerId);
           log(tipoEv(tesouro.c) === 14 ? 'conquistando' : 'coletando', nomeEv(tesouro.c), 'em', tesouro.c.x, tesouro.c.y);
           await pisarEm(tesouro.c); if (cena() === 'batalha') await depoisDaLuta();
@@ -2758,20 +2784,36 @@
           const [Wv, Hv] = tamanho(); let fr = null;
           for (const [k, d] of dist) { if (d === 0) continue; const [x, y] = k.split(',').map(Number);
             if (vizinhos(x, y).some(([nx, ny]) => nx >= 0 && ny >= 0 && nx < Wv && ny < Hv && !celula(nx, ny)) && (!fr || d < fr.d)) fr = { d, x, y }; }
-          if (fr && (varridos.get(W().layerId) || 0) < 12) { if (await lutarNaRota(pai, fr.x + ',' + fr.y)) continue; varridos.set(W().layerId, (varridos.get(W().layerId) || 0) + 1); await passo(fr.x, fr.y); continue; }
+          if (fr && (varridos.get(W().layerId) || 0) < 12) { varridos.set(W().layerId, (varridos.get(W().layerId) || 0) + 1); await passo(fr.x, fr.y); continue; }
         }
         if (alvo) {
           // chegar num vizinho livre do alvo e pisar nele
           const viz = vizinhos(alvo.x, alvo.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0];
-          if (viz !== undefined && await lutarNaRota(pai, viz)) continue;
           if (viz !== undefined) { await irPor(caminho(pai, viz)); return alvo; }
         }
-        // fronteira: quadrado visto, livre e alcançável que tenha vizinho ainda desconhecido
-        const [Wd, Hd] = tamanho(); // alvo já visto mas cercado: procura a passagem em volta dele, com um pouco mais de folga
-        const cercado = opcoes.soRegiao && alvo;
-        const pesoAgora = cercado ? (x, y) => Math.abs(x - alvo.x) + Math.abs(y - alvo.y) <= 4 ? 1 : 0 : peso;
-        let melhor = pesoAgora ? fronteiraNaRegiao(dist, pesoAgora, opcoes.soRegiao) : null;
-        if (opcoes.soRegiao && (!melhor || passosDados - passos0 >= opcoes.maxPassos + (cercado ? 12 : 0))) return null;   // área fixa toda vista: não gasta energia no resto do piso
+        // 1º: um quadrado livre no rumo do alvo (ou da região onde ele aparece)
+        const [Wd, Hd] = tamanho(), perto = !!opcoes.soRegiao, M = alvo || peso ? metas(alvo, peso) : null;
+        if (perto && passosDados - passos0 >= opcoes.maxPassos + (alvo ? 12 : 0)) return null;
+        let melhor = M && M.length ? melhorFronteira(dist, M, peso, perto ? (alvo ? 11 : 7) : 0) : null;
+        // já andou bastante: só vale a área onde o alvo costuma ficar. Se ela está fechada, conta como caminho fechado em vez de varrer o resto do piso
+        let alvoLuta = M;
+        if (!alvo && !perto && M && passosDados - passos0 >= INSISTIR) {
+          const provavel = M.filter(q => q[2] === 0);
+          if (provavel.length) {
+            const f = melhorFronteira(dist, provavel, peso, 0);
+            if (f) melhor = f; else { const m = monstroQueAbre(provavel); if (m && m.lutas <= 1 && m.passos <= 14) { melhor = null; alvoLuta = provavel; } }
+          }
+        }
+        // 2º: não há como chegar lá sem lutar → o monstro que abre o caminho com menos lutas
+        if (!melhor && M && M.length) {
+          const m = monstroQueAbre(alvoLuta);
+          if (m && (!perto || alvo || (m.lutas <= 1 && m.passos <= 12 && !lutasRegiao))) {
+            lutasRegiao++; await abrirPassagem(m.c);
+            if (opcoes.pararNoJulgamento && julgamentosLutados) return m.c; if (opcoes.parar && opcoes.parar()) return m.c; continue;
+          }
+        }
+        if (perto && !melhor) return null;   // área fixa toda vista: não gasta energia no resto do piso
+        // 3º: qualquer quadrado que revele mapa
         if (!melhor) for (const [k, d] of dist) {
           if (d === 0) continue;
           const [x, y] = k.split(',').map(Number);
@@ -2780,23 +2822,15 @@
           const custo = d - desconhecidos * 0.6 + (preferir ? preferir(x, y, Wd, Hd) : 0);
           if (!melhor || custo < melhor.custo) melhor = { custo, x, y };
         }
+        // 4º: tudo o que era livre já foi visto → luta para abrir o resto do piso
         if (!melhor) {
-          // caminho fechado: luta com o julgamento mais perto que abre passagem (só nesse caso)
-          const js = grade().filter(c => [2, 14].includes(tipoEv(c)))   // julgamento ou protetor
-            .map(c => ({ c, viz: vizinhos(c.x, c.y).map(([x, y]) => x + ',' + y).filter(k => dist.has(k)).sort((a, b) => dist.get(a) - dist.get(b))[0] }))
-            .filter(o => o.viz !== undefined).sort((a, b) => dist.get(a.viz) - dist.get(b.viz));
-          if (!js.length) throw new Error('nada mais para explorar');
-          log('caminho fechado: lutando com', nomeEv(js[0].c), 'em', js[0].c.x, js[0].c.y);
-          const eraJulgamento = tipoEv(js[0].c) === 2;   // lido antes: depois da luta o quadrado some
-          await pisarEm(js[0].c); if (await esperarCena('batalha', 8000)) { if (eraJulgamento) julgamentosLutados++; await depoisDaLuta(); }
-          if (opcoes.pararNoJulgamento && julgamentosLutados) return js[0].c;
-          if (opcoes.parar && opcoes.parar()) return js[0].c;
-          continue;
+          const m = monstroQueAbre(metas(null, null)); if (!m) { const n0 = grade().length; for (let i = 0; i < 40 && grade().length === n0; i++) await dorme(100); if (grade().length > n0) continue; throw new Error('nada mais para explorar'); }
+          await abrirPassagem(m.c);
+          if (opcoes.pararNoJulgamento && julgamentosLutados) return m.c; if (opcoes.parar && opcoes.parar()) return m.c; continue;
         }
         if (e0 - pm.energyLeft > limiteEnergia) throw new Error('limite de energia do piso atingido');
-        if (await lutarNaRota(pai, melhor.x + ',' + melhor.y)) continue;
-        await passo(melhor.x, melhor.y);
-        await dorme(60);
+        await passo(melhor.x, melhor.y, false, true);
+        await dorme(40);
       }
       throw new Error('exploração não terminou');
     }
@@ -2813,7 +2847,7 @@
       // o Protetor é fixo perto do castelo (3 para cada lado, até 2 abaixo): só procura ali e desiste assim que essa área foi vista
       const b = base(), w = W(), antes = passosDados;
       let p = null;
-      try { p = await explorarAte([14], 160, null, { semTesouros: true, soRegiao: true, maxPassos: 18 + Math.abs(w.posX - b.x) + Math.abs(w.posY - b.y) }); }
+      try { p = await explorarAte([14], 160, null, { semTesouros: true, soRegiao: true, maxPassos: 24 + Math.abs(w.posX - b.x) + Math.abs(w.posY - b.y) }); }
       catch (e) { if (/parado/.test(e.message)) throw e; log('piso', lid % 100, 'sem protetor à vista (' + e.message + ')'); return; }
       if (!p) { log('piso', lid % 100, 'sem protetor perto do castelo (' + (passosDados - antes) + ' passos)'); return; }
       log('protetor do piso', lid % 100 + ':', nomeEv(p), 'em', p.x, p.y);

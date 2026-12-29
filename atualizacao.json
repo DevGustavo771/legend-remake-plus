@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.12",
+    "versao": "1.18.13",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "624610147c8f6f85165b2a524c3dbe6e95c1d0d8eee085fb719b4456dbd4c27d",
-    "novidades": "Eventos por horário (Chefão, Campo de Batalha, Arena e Coliseu) e correção: sequências e ressurreição só agem com a automação ligada."
+    "sha256": "210514aae70614fc95566a9d18018d827cf24b387d04d7833d6993227874ccf0",
+    "novidades": "Bot de Planos mais esperto: só luta quando o monstro é o único caminho, escolhe o que abre passagem com menos lutas e não trava mais nas saídas do piso."
   },
   "launcher": {
     "versao": "1.18.7",
