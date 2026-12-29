@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.13",
+    "versao": "1.18.14",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "210514aae70614fc95566a9d18018d827cf24b387d04d7833d6993227874ccf0",
-    "novidades": "Bot de Planos mais esperto: só luta quando o monstro é o único caminho, escolhe o que abre passagem com menos lutas e não trava mais nas saídas do piso."
+    "sha256": "6a262b4999ac85f6df7b9d75951492bd2fe36450bbd47799b560c699bacdadac",
+    "novidades": ""
   },
   "launcher": {
     "versao": "1.18.7",

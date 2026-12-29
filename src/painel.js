@@ -886,8 +886,7 @@
   // =====================================================================
   // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
   const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
-  const NOVIDADES = { versao: '1.18.13', itens: [
-    ['Bot de Planos mais esperto', 'Só luta com monstro quando ele é o único caminho, e escolhe o que abre passagem com menos lutas. Também passa por cima das saídas do piso em vez de travar nelas.'],
+  const NOVIDADES = { versao: '1.18.12', itens: [
     ['Eventos por horário', 'Marque os eventos na nova aba e o painel entra sozinho quando abrirem: Chefão Global, Campo de Batalha, Arena e Coliseu. Vem tudo desligado.'],
     ['Correção importante', 'Sequências de skills e a ressurreição do Chefão agora só agem com a automação ligada. Jogando à mão, o painel não interfere.'],
     ['Reino do Céu automático', 'Nova aba com Arena dos Einherjars (sempre contra o mais fraco), Expedição de Einherjar e Caminho do Céu com os chefes. Também entram nas Diárias.'],
@@ -897,7 +896,7 @@
     ['Launcher que se atualiza', 'A partir da 1.18.7, o próprio launcher baixa a versão nova e troca sozinho ao clicar em Reiniciar o launcher.'],
   ] };
   function mostrarNovidades(forcar) {
-    try { if (!forcar && localStorage.painelLR_novidades === NOVIDADES.versao) return; } catch (_) { return; }
+    try { if (!forcar && [NOVIDADES.versao, '1.18.13'].includes(localStorage.painelLR_novidades)) return; } catch (_) { return; }
     if (document.getElementById('lr-novidades')) return;
     const fundo = document.createElement('div'); fundo.id = 'lr-novidades';
     fundo.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:14px/1.45 "Segoe UI",system-ui,sans-serif';
