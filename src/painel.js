@@ -659,7 +659,7 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, agInterromper: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, agInterromper: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
@@ -2257,9 +2257,21 @@
   async function etapaExpedicao(c, ativo) {
     const j = c.jogo, e = j.expedicao, T = e && e.turnInfo; const segue = () => !ativo || ativo();
     if (!e) throw new Error('expedição não disponível');
+    const hora = horaJogo(j).getHours();
+    if (hora < 1 || hora >= 23) throw new Error('fechada das 23h à 1h');
     await irCeu(j);
     const info = async () => { const r = j.socket.esperar(4964, 6000).catch(() => null); e.sendRemotePetInfo(); const ok = await r; await dorme(300); return ok; };
     if (!await info()) throw new Error('a expedição não respondeu');
+    // primeira vez do dia: o jogo só aceita a varredura depois do botão "Iniciar" (confirma a equipe que já está montada)
+    if (e.isFrist && !(e.mopupCount > 0)) {
+      const eq = e.petListInfo; for (let t = 0; t < 50 && eq.pendentes && eq.pendentes.size; t++) await dorme(200);   // os Einherjars ainda estão carregando
+      if (eq.pendentes && eq.pendentes.size) throw new Error('a equipe de Einherjar não carregou; tente de novo');
+      if (!(e.enterWarNum > 0)) throw new Error('monte a equipe na Expedição uma vez à mão');
+      status(c, 'Expedição de Einherjar: iniciando a de hoje');
+      const r = j.socket.esperar(4964, 5000).catch(() => null); e.saveRemotePetInfo(true); await r; await dorme(500);
+      if (e.isFrist) await info();
+      if (e.isFrist) throw new Error('o jogo não aceitou iniciar a expedição');
+    }
     if (!(T.maxTurn > 0)) throw new Error('vença a primeira fase à mão antes: a varredura só repete fases já vencidas');
     if (!(e.mopupCount > 0)) {
       if (T.currTurn > T.maxTurn) throw new JaFeito('já varrida');
@@ -2515,7 +2527,7 @@
         c.jogo.planos.planesInfoList = null; P.enviarPlanos(c.jogo, P.OP.LISTA);
         for (let i = 0; i < 30 && !Array.isArray(c.jogo.planos.planesInfoList); i++) await dorme(150);
         const planos = new Map((c.jogo.planos.planesInfoList || []).map((p, i) => [p.planesId, { pos: i + 1, nome: (P.tplPlano(c.jogo, p.planesTemId) || {}).PlanesName || 'Plano' }]));
-        P.enviarPlanos(c.jogo, 30); await dorme(1200);
+        const veio = c.jogo.socket.esperar(4978, 6000).then(() => true).catch(() => false); P.enviarPlanos(c.jogo, 30); const respondeu = await veio; await dorme(200);
         const lista = (c.jogo.planos.planesResourceList || []).map(m => {
           const ev = P.tplEvento(c.jogo, m.eventId) || {};
           const pl = planos.get(Math.floor(m.layerId / 100)) || { pos: '?', nome: 'Plano ' + Math.floor(m.layerId / 100) };
@@ -2523,10 +2535,68 @@
                    coletar: m.canGetCount | 0, prox: Date.now() + m.nextRewardTime * 1000, fim: Date.now() + m.totalLeftTime * 1000 };
         });
         minasEstado.contas.set(c.id, { nome: c.nome, lista });
+        if (respondeu) conferirMinas(c, P, pl => (planos.get(pl) || {}).nome);
       } catch (e) { console.warn('[painelLR] minas', c.nome, e); }
     }
     minasEstado.lido = Date.now(); desenharMinas();
   }
+  // ---- Aviso "a mina acabou": fica na tela até o jogador confirmar, mesmo se o launcher for fechado e aberto de novo
+  // vigia: conta → minas que ainda têm tempo · avisos: o que falta confirmar · ditas: já avisadas e ainda na lista do jogo
+  const minasVigia = Object.assign({ contas: {}, avisos: [], ditas: {} }, (() => { try { return JSON.parse(localStorage.getItem('painelLR_minasVigia') || '{}'); } catch (_) { return {}; } })());
+  const minasLidas = new Map();
+  const salvarVigia = () => { try { localStorage.setItem('painelLR_minasVigia', JSON.stringify(minasVigia)); } catch (_) {} };
+  function conferirMinas(c, P, nomeDe) {
+    const agora = Date.now(), v = minasVigia.contas[c.id] = minasVigia.contas[c.id] || {}, ditas = minasVigia.ditas[c.id] = minasVigia.ditas[c.id] || {}, vistas2 = new Set();
+    minasLidas.set(c.id, agora);
+    const avisar = m => { if (cfg.minasAviso !== false) minasVigia.avisos.push({ conta: c.nome, nome: m.nome, plano: m.plano, andar: m.andar, falta: m.falta | 0, t: Math.min(agora, m.fim || agora) }); };
+    for (const m of c.jogo.planos.planesResourceList || []) {
+      const k = [m.layerId, m.x, m.y].join('_'), pl = Math.floor(m.layerId / 100), antes = v[k] || {}; vistas2.add(k);
+      const info = { nome: /elite/i.test((P.tplEvento(c.jogo, m.eventId) || {}).Name || '') ? 'Mina Elite' : 'Mina Comum', plano: nomeDe(pl) || antes.plano || 'Plano ' + pl, andar: m.layerId % 100, fim: m.totalLeftTime > 0 ? agora + m.totalLeftTime * 1000 : antes.fim || agora };
+      if (m.totalLeftTime > 0) { v[k] = info; delete ditas[k]; continue; }
+      delete v[k]; if (!ditas[k]) { ditas[k] = 1; avisar({ ...info, falta: m.canGetCount | 0 }); }   // tempo em 0: avisa mesmo se ainda falta coletar (coletar tira a mina da lista)
+    }
+    // sumiu da lista: se o tempo tinha acabado, foi o fim normal dela; se ainda tinha tempo, o plano foi excluído ou perdido (sem aviso)
+    for (const k of Object.keys(v)) if (!vistas2.has(k)) { if (agora >= v[k].fim - 90e3) avisar(v[k]); delete v[k]; }
+    for (const k of Object.keys(ditas)) if (!vistas2.has(k)) delete ditas[k];
+    salvarVigia(); mostrarAvisoMinas();
+  }
+  function mostrarAvisoMinas() {
+    const l = minasVigia.avisos; let f = document.getElementById('lr-aviso-minas');
+    if (!l.length) { if (f) f.remove(); return; }
+    if (!f) {
+      f = document.createElement('div'); f.id = 'lr-aviso-minas';
+      f.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font:14px/1.45 "Segoe UI",system-ui,sans-serif';
+      f.addEventListener('click', e => { if (e.target.closest('[data-ok]')) { minasVigia.avisos = []; salvarVigia(); f.remove(); } });   // só o botão fecha
+      document.body.appendChild(f);
+    }
+    const piso = a => a === 3 ? '1º piso' : a === 9 ? '5º piso' : a === 16 ? 'último piso' : 'andar ' + a;
+    f.innerHTML = `<div role="alertdialog" style="width:min(420px,calc(100vw - 32px));max-height:calc(100vh - 60px);display:flex;flex-direction:column;background:#12141b;color:#eee;border:1px solid #f6c75e;border-radius:14px;box-shadow:0 18px 50px #000a;overflow:hidden">
+      <div style="padding:14px 18px;background:#191c25;border-bottom:1px solid #2c2f38;font-size:17px;font-weight:700;color:#f6c75e">◆ ${l.length > 1 ? l.length + ' minas de diamante acabaram' : 'Mina de diamante acabou'}</div>
+      <div style="overflow:auto">${l.map(m => `<div style="padding:10px 18px;border-top:1px solid #20232b"><b>${esc(m.conta)}</b><div style="color:#c8c8c8">${esc(m.nome)} · ${esc(m.plano)} · ${piso(m.andar)}</div><small style="color:#9aa">acabou em ${new Date(m.t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${m.falta ? ` · <b style="color:#f6c75e">falta coletar ${m.falta}×</b>` : ''}</small></div>`).join('')}</div>
+      <div style="padding:12px 18px;border-top:1px solid #2c2f38;color:#c8c8c8">O tempo chegou a zero.${l.some(m => m.falta) ? ' Colete o que falta.' : ''}</div>
+      <div style="padding:0 18px 16px"><button data-ok style="width:100%;background:#bd1422;color:#fff;border:0;border-radius:8px;padding:11px 20px;font-weight:700;font-size:15px;cursor:pointer">Confirmar</button></div></div>`;
+  }
+  let vigiando = false;
+  async function vigiarMinas() {
+    if (vigiando || coletando || cfg.minasAviso === false) return; vigiando = true;
+    try {
+      for (const c of await contas()) {
+        const lido = Date.now() - (minasLidas.get(c.id) || 0), venceu = Object.values(minasVigia.contas[c.id] || {}).some(m => m.fim <= Date.now());
+        if (lido < (venceu ? 60e3 : 10 * 60e3) || !c.jogo.planos || !c.jogo.socket) continue;
+        minasLidas.set(c.id, Date.now());
+        try {
+          const P = await importar(c, 'castelo/planos_modelo.js');
+          const veio = c.jogo.socket.esperar(4978, 6000).then(() => true).catch(() => false); P.enviarPlanos(c.jogo, P.OP.MINAS);
+          if (!await veio) continue; await dorme(200);
+          for (const t of ['PlanesEvents', 'PlanesTemplate']) if (c.jogo.dados.tabelas && !c.jogo.dados.tabelas.get(t)) await c.jogo.dados.tabela(t);   // nomes da mina e do plano
+          const pls = c.jogo.planos.planesInfoList || [];
+          conferirMinas(c, P, id => { const p = pls.find(x => x.planesId === id); return p && (P.tplPlano(c.jogo, p.planesTemId) || {}).PlanesName; });
+        } catch (e) { console.warn('[painelLR] aviso das minas', c.nome, e); }
+      }
+    } finally { vigiando = false; }
+  }
+  setTimeout(() => { try { mostrarAvisoMinas(); } catch (_) {} }, 6000);   // avisos que ficaram sem confirmar
+  setInterval(vigiarMinas, 20e3);
   // Coleta todas as minas de todas as contas (9527 op 31 [layerId,x,y]) — igual ao botão da janela, sem entrar no plano
   let coletando = false;
   async function coletarMinas(silencioso) {
@@ -3554,7 +3624,7 @@
             <div class="barra"><div style="width:${pct}%"></div></div><small>próximo em ${mmss(m.prox - Date.now())} · acaba em ${mmss(m.fim - Date.now())}</small></div><span class="badge">${m.coletar}×</span></div>`;
         }).join(''));
     }
-    return `<div class="card"><h3>Minas dos planos</h3><p>Atualiza sozinho a cada 2 minutos — sem abrir a janela do jogo.</p><div class="linha"><button class="btn" data-coletar>${coletando ? 'Coletando…' : 'Coletar tudo'}</button><button class="btn sec" data-minas>Atualizar agora</button></div>${sw('minasAuto', 'Coletar sozinho', 'a cada 10 minutos, em todas as contas abertas')}</div>` +
+    return `<div class="card"><h3>Minas dos planos</h3><p>Atualiza sozinho a cada 2 minutos — sem abrir a janela do jogo.</p><div class="linha"><button class="btn" data-coletar>${coletando ? 'Coletando…' : 'Coletar tudo'}</button><button class="btn sec" data-minas>Atualizar agora</button></div>${sw('minasAuto', 'Coletar sozinho', 'a cada 10 minutos, em todas as contas abertas')}${sw('minasAviso', 'Avisar quando a mina acabar', 'quando o tempo chega a zero; a mensagem fica na tela até você confirmar')}</div>` +
       (partes.join('') || '<div class="vazio">Carregando minas…</div>');
   }
   function renderConfig() {
