@@ -10,31 +10,57 @@
   (function (raiz) {
     const cache = raiz.__lrModCache = raiz.__lrModCache || {};   // por versão: { chunks: Map, mods: {} }
 
-    async function texto(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status + ' ' + url); return r.text(); }
+    // os arquivos têm a versão no endereço, então vale o que já está guardado. Na rede do celular um pedido pode falhar ou ficar pendurado: tenta de novo
+    async function texto(url) {
+      for (let n = 0; ; n++) {
+        const corta = new AbortController(), t = setTimeout(() => corta.abort(), 20000);
+        try { const r = await fetch(url, { cache: n ? 'no-cache' : 'force-cache', signal: corta.signal }); if (!r.ok) throw Object.assign(new Error(r.status + ' ' + url), { fixo: r.status >= 400 && r.status < 500 }); return await r.text(); }
+        catch (e) { if (n >= 3 || e.fixo) throw e; } finally { clearTimeout(t); }
+        await new Promise(ok => setTimeout(ok, 600 * (n + 1)));
+      }
+    }
 
-    async function versao(w) {
+    function versaoObj(w) {
       const base = '/h5/' + w.__baseJs + 'js/';
       let v = cache[base];
-      if (v) return v.pronto;
-      v = cache[base] = { base, chunks: new Map(), mods: {}, janelas: new WeakMap() };
+      if (v) return v;
+      v = cache[base] = { base, chunks: new Map(), mods: {}, janelas: new WeakMap(), lidos: 0, completo: false, erro: null };
       v.pronto = (async () => {
         const main = await texto(base + 'main.js');
         v.empacotado = /from\s*["']\.\/c\/[A-Za-z0-9_-]+\.js["']/.test(main);
-        if (!v.empacotado) return v;
+        if (!v.empacotado) { v.completo = true; return v; }
         const fila = [...main.matchAll(/["']\.\/c\/([A-Za-z0-9_-]+\.js)["']/g)].map(m => m[1]);
-        while (fila.length) {
-          const lote = fila.splice(0, 32);
-          await Promise.all(lote.map(async n => {
-            if (v.chunks.has(n)) return; v.chunks.set(n, '');
-            try {
-              const t = await texto(base + 'c/' + n); v.chunks.set(n, t);
-              for (const m of t.matchAll(/["']\.\/([A-Za-z0-9_-]+\.js)["']/g)) if (!v.chunks.has(m[1])) fila.push(m[1]);
-            } catch (_) { v.chunks.delete(n); }
-          }));
-        }
-        return v;
+        // vários ao mesmo tempo, e um arquivo lento não segura os outros
+        await new Promise(fim => {
+          let ativos = 0;
+          const puxa = () => {
+            while (ativos < 32 && fila.length) {
+              const n = fila.shift(); if (v.chunks.has(n)) continue; v.chunks.set(n, ''); ativos++;
+              texto(base + 'c/' + n).then(t => {
+                v.chunks.set(n, t); v.lidos++;
+                for (const m of t.matchAll(/["']\.\/([A-Za-z0-9_-]+\.js)["']/g)) if (!v.chunks.has(m[1])) fila.push(m[1]);
+              }).catch(() => { v.chunks.delete(n); v.faltou = n; }).finally(() => { ativos--; puxa(); });
+            }
+            if (!ativos && !fila.length) fim();
+          };
+          puxa();
+        });
+        v.completo = true; return v;
       })();
-      return v.pronto;
+      v.pronto.catch(e => { raiz.__lrModErro = String(e && e.message || e); if (cache[base] === v) delete cache[base]; });   // falhou: a próxima tentativa começa de novo, em vez de travar em "Carregando"
+      return v;
+    }
+    const versao = w => versaoObj(w).pronto;
+    raiz.__lrModAndamento = w => { try { const v = versaoObj(w); return { lidos: v.lidos, total: v.chunks.size, completo: v.completo, erro: raiz.__lrModErro || null }; } catch (_) { return null; } };
+    // o módulo que diz quem está logado não precisa esperar o pacote inteiro: serve assim que chega o arquivo com todas as marcas dele
+    async function acharCedo(v, orig) {
+      const marcas = orig.filter(e => /function|class/.test(e.tipo)).map(e => '"' + e.nome + '")'), vistos = new Set(); if (!marcas.length) return null;
+      for (;;) {
+        const fim = v.completo;
+        for (const [n, t] of v.chunks) { if (!t || vistos.has(n)) continue; vistos.add(n); if (marcas.every(m => t.includes(m))) return n; }
+        if (fim || !Object.values(cache).includes(v)) return null;
+        await new Promise(ok => setTimeout(ok, 80));
+      }
     }
 
     // nomes exportados pelo arquivo original (o servidor ainda serve as cópias soltas)
@@ -113,15 +139,16 @@
     }
 
     async function lrMod(w, caminho, seco) {
-      const v = await versao(w);
-      if (!v.empacotado) return w.eval(`import('${v.base}${caminho}')`);
+      const cedo = caminho === 'app/jogo_atual.js', v = cedo ? versaoObj(w) : await versao(w);
+      if (!cedo && !v.empacotado) return w.eval(`import('${v.base}${caminho}')`);
       const ch = caminho;
       if (!v.mods[ch]) v.mods[ch] = (async () => {
         const orig = exportsOriginais(await texto(v.base + caminho));
         if (!orig.length) throw new Error('sem exports: ' + caminho);
         // chunk com mais marcas de nome das funções/classes
-        let melhor = null, pts = 0;
-        for (const [n, t] of v.chunks) {
+        let melhor = cedo ? await acharCedo(v, orig) : null, pts = 0;
+        if (!melhor) { await v.pronto; if (!v.empacotado) return { solto: true }; }
+        if (!melhor) for (const [n, t] of v.chunks) {
           if (!t) continue; let p = 0;
           for (const e of orig) if (t.includes('"' + e.nome + '")')) p += 2;
           if (p > pts) { pts = p; melhor = n; }
@@ -139,6 +166,7 @@
       v.mods[ch].catch(() => { delete v.mods[ch]; });
       const info = await v.mods[ch];
       if (seco) return info;
+      if (info.solto) return w.eval(`import('${v.base}${caminho}')`);
       // o mapeamento vale para a versão inteira; o módulo é de CADA aba (cada uma tem o seu jogo)
       let porJanela = v.janelas.get(w); if (!porJanela) { porJanela = {}; v.janelas.set(w, porJanela); }
       if (!porJanela[caminho]) {
@@ -4302,11 +4330,19 @@
   const fmtN = n => { n = +n || 0; const a = Math.abs(n); return a >= 1e9 ? (n / 1e9).toFixed(1).replace('.', ',') + ' bi' : a >= 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' mi' : a >= 1e4 ? Math.round(n / 1e3) + ' mil' : n.toLocaleString('pt-BR'); };
   const NOME_CENA = { castelo: 'No castelo', batalha: 'Em batalha', sala: 'Na sala PvP', cidade: 'Nos arredores', planos: 'Nos planos', campanha: 'Na campanha', ceu: 'No céu' };
   function linhaTaxa(est) { return est.n ? `<b style="color:${est.taxa >= 50 ? 'var(--ok)' : '#ff8a8f'}">${est.taxa}%</b> <small>(${est.v}V · ${est.d}D)</small>` : '<small style="color:var(--mut)">sem lutas</small>'; }
+  // por que a conta ainda não apareceu: jogo abrindo, painel baixando os arquivos (só na primeira vez), sem internet ou falta logar
+  function esperaConta(f) {
+    try {
+      const w = f.contentWindow; if (!w || !w.__baseJs) return 'A aba ainda está abrindo o jogo.';
+      if (!f.__jogoMod) { const a = window.__lrModAndamento(w); return a && a.erro && !a.lidos ? 'Sem conseguir ler o jogo, tentando de novo. Confira a internet.' : `Preparando o painel${a && a.total ? ` (${a.lidos} de ${a.total})` : ''}. Só demora na primeira vez.`; }
+    } catch (_) { return 'O painel não conseguiu ler esta aba.'; }
+    return 'Esperando a conta entrar no jogo.';
+  }
   function renderContas() {
     const cards = [];
     for (const f of document.querySelectorAll('iframe')) {
       const j = jogoSync(f);
-      if (!j || !j.jogador || !j.jogador.id) { cards.push(`<div class="card"><h3>Carregando…</h3><p>${f.__retomar ? 'Reconectando esta conta.' : 'A aba ainda está entrando no jogo.'}</p></div>`); continue; }
+      if (!j || !j.jogador || !j.jogador.id) { cards.push(`<div class="card"><h3>Carregando…</h3><p>${f.__retomar ? 'Reconectando esta conta.' : esperaConta(f)}</p></div>`); continue; }
       const g = j.jogador; const cn = j.cena && j.cena.raiz && j.cena.raiz.name;
       const queda = j._quedaAvisada ? '<span class="chip" style="color:#ff8a8f">conexão caiu</span>' : j.sessaoTomada ? '<span class="chip" style="color:#ff8a8f">aberta em outro lugar</span>' : '<span class="chip" style="color:var(--ok)">● online</span>';
       const hoje = estatisticas(x => x.contaId === g.id && x.t >= hojeIni());
