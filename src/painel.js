@@ -2647,9 +2647,19 @@
       if (!c.jogo.rotina.completa(r) && (r.info ? r.info.cond[0] | 0 : 0) === antes) throw new Error('o jogo não contou');
     }
   }
+  // bandeja de cosmos cheia: X-Síntese (junta tudo no melhor cosmo, como o botão do jogo) e, se não bastar, vende só os cinzas, que não dão para colher
+  async function abrirBandeja(c) {
+    const d = c.jogo.destino, cheia = () => d.bandeja.size >= 18, prof = e => +e.tpl.Profile, l = [...d.bandeja.values()].filter(e => e.tpl && prof(e) > 1 && !e.composeLock);
+    const alvo = l.filter(e => prof(e) !== 6 && e.grade < d.nivelMax(prof(e))).sort((a, b) => prof(b) - prof(a))[0];
+    const rara = l.some(e => e !== alvo && prof(e) >= 5 && prof(e) !== 6);   // o jogo pede confirmação para gastar cosmo raro: não faz sozinho
+    if (alvo && l.length > 1 && !rara) { status(c, 'Ciclo: X-Síntese nos cosmos'); d.delWay = 3; d.fundirRapido(alvo.pos, 0); await espereSe(() => !cheia(), 5000); }
+    if (cheia() && [...d.bandeja.values()].some(e => e.tpl && prof(e) <= 1 && e.grade === 1 && !e.gp)) { status(c, 'Ciclo: vendendo os cosmos cinzas'); d.delWay = 2; d.coletar(-1, 1); await espereSe(() => !cheia(), 5000); }
+    if (cheia()) throw new Error(rara ? 'a bandeja está cheia e tem cosmo raro: colha ou sintetize à mão' : 'a bandeja de cosmos está cheia e não consegui abrir espaço');
+    await dorme(500);
+  }
   const cicloCosmos = (c, r, ativo) => cicloContador(c, r, ativo, async () => {
     const j = c.jogo; if ((j.jogador.starFreeCount | 0) <= 0 && (j.jogador.ouro | 0) < 20000) throw new Error('sem ouro para o cosmos');
-    if (j.destino.bandeja.size >= 18) throw new Error('a bandeja de cosmos está cheia');
+    if (j.destino.bandeja.size >= 18) await abrirBandeja(c);
     j.destino.consultar(0);
   });
   const cicloGuilda = (c, r, ativo) => cicloContador(c, r, ativo, async falta => {
