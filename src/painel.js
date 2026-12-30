@@ -3903,6 +3903,8 @@
   #lrp .rb:hover .tip{opacity:1}
   #lrp .rb.on{color:var(--ouro1);background:rgba(246,199,94,.12)}
   #lrp .esp{flex:1}
+  #lrp.cel .rail{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}#lrp.cel .rail::-webkit-scrollbar{display:none}#lrp.cel .rail>*{flex-shrink:0}#lrp.cel .esp{flex:0 0 4px}#lrp.cel .rb .tip{display:none}
+  #lrp.cel .gav{width:min(360px,calc(100vw - 52px))}
   @keyframes lrpulso{50%{opacity:.35}}
   #lrp .gav{pointer-events:auto;width:360px;background:var(--bg);backdrop-filter:blur(14px) saturate(1.2);border-left:1px solid var(--ln);
     display:flex;flex-direction:column;transform:translateX(0);transition:transform .22s ease,opacity .22s;order:-1}
@@ -3958,7 +3960,7 @@
   #lrp .toast.on{opacity:1;transform:none}
   `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-  const el = document.createElement('div'); el.id = 'lrp'; el.className = 'fechado';
+  const el = document.createElement('div'); el.id = 'lrp'; el.className = 'fechado'; if (window.lrApp && window.lrApp.android) el.classList.add('cel');
   el.innerHTML = `
     <div class="gav"><div class="topo"><div style="flex:1"><h2 class="tit"></h2><small class="sub"></small></div><button class="x" title="Fechar (F2)">${svg('close', 16)}</button></div><div class="corpo"></div></div>
     <div class="rail">
