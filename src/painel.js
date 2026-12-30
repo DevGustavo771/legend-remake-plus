@@ -1297,13 +1297,21 @@
     return cacheCastelo.get(k);
   }
   const cacheBatalha = new Map();
-  const fonteBatalha = n => { if (!cacheBatalha.has(n)) cacheBatalha.set(n, carregarImg(BAT_URL(n)).catch(e => { cacheBatalha.delete(n); throw e; })); return cacheBatalha.get(n); };
+  // cenário -1: imagem da pessoa, cortada para caber em 1500×900 sem esticar (corta mais o céu do que o chão)
+  async function batalhaPropria() {
+    const t = APP && APP.temas()['batalha:proprio']; if (!t) throw new Error('sem imagem');
+    const img = await carregarImg('lrtema://img/' + encodeURIComponent(t) + '?t=' + Date.now()), c = document.createElement('canvas'); c.width = 1500; c.height = 900;
+    const k = Math.max(1500 / img.width, 900 / img.height), l = img.width * k, a = img.height * k;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, (1500 - l) / 2, (900 - a) * 0.7, l, a); return c;
+  }
+  const fonteBatalha = n => { if (!cacheBatalha.has(n)) cacheBatalha.set(n, (n < 0 ? batalhaPropria() : carregarImg(BAT_URL(n))).catch(e => { cacheBatalha.delete(n); throw e; })); return cacheBatalha.get(n); };
 
   function lerVisual() {
     try { if (APP && APP.visualCfg) return APP.visualCfg(); } catch (_) {}
     try { return JSON.parse(localStorage.painelLR_vis || '{}'); } catch (_) { return {}; }
   }
   let VIS = Object.assign({ castelo: 'padrao', batalha: 0 }, lerVisual());
+  let batVersao = 0;
   async function definirVisual(chave, valor) {
     VIS[chave] = valor;
     if (APP && APP.definirVisual) await APP.definirVisual(chave, valor); else localStorage.painelLR_vis = JSON.stringify(VIS);
@@ -1373,6 +1381,24 @@
     cn.mapa.__lrPart = null;
   }
   let aplicando = false, versaoProprio = 0;
+  // Fundo da luta: o jogo desenha o cenário em cena.fundo a partir de uma imagem comprimida, que não dá para regravar. Redesenha com a nossa por cima.
+  const texLuta = new WeakMap();   // por aba: { chave, tex }
+  async function fundoDaLuta(w, j) {
+    const cn = j.cena, L = w.Laya; if (!cn || !cn.raiz || cn.raiz.name !== 'batalha' || !cn.fundo || cn.fundo.destroyed || !cn.arqFundo) return;
+    const alvo = VIS.batalha | 0, chave = alvo < 0 ? 'propria#' + batVersao : alvo; if ((cn.__lrFundo || 0) === chave) return;
+    const q = cn.arqFundo.principal, f = q && q.quadro(0); if (!f || !q.texturas[0] || !(cn.fundo.graphics.cmds || cn.fundo.graphics._one)) return;   // ainda montando
+    if (!alvo) { cn.fundo.graphics.clear(); cn.fundo.graphics.drawImage(q.texturas[0], f.ox, f.oy, f.w, f.h); cn.__lrFundo = 0; return; }
+    let t = texLuta.get(w), velha = null;
+    if (!t || t.chave !== chave || t.doc !== w.document) {
+      const fonte = await fonteBatalha(alvo).catch(() => null); if (!fonte) { cn.__lrFundo = chave; return; }   // sem a imagem: fica o fundo original
+      const c = document.createElement('canvas'); c.width = 1500; c.height = 900; c.getContext('2d').drawImage(fonte, 0, 0, 1500, 900);
+      const b = new L.Texture2D(1500, 900, 1, false, false); b.lock = true; b.loadImageSource(c, true);
+      velha = t && t.doc === w.document && t.tex; t = { chave, doc: w.document, tex: new L.Texture(b) }; texLuta.set(w, t);
+    }
+    if (cn.destruida || cn.fundo.destroyed || j.cena !== cn) return;
+    cn.fundo.graphics.clear(); cn.fundo.graphics.drawImage(t.tex, f.ox, f.oy, f.w, f.h); cn.__lrFundo = chave;
+    if (velha) try { velha.destroy(true); } catch (_) {}
+  }
   async function aplicarVisual() {
     if (aplicando) return; aplicando = true;
     try {
@@ -1392,21 +1418,18 @@
           if (cn && cn.raiz && cn.raiz.name === 'castelo' && cn.mapa) { if (tipo) ligarParticulas(w, cn, tipo); else desligarParticulas(cn); }
         } catch (e) { console.warn('[painelLR] visual castelo', e); }
         // batalhas
-        try {
-          const L = w.Laya, mapa = L.Loader && L.Loader.loadedMap; if (!mapa) continue;
-          for (const url of Object.keys(mapa)) {
-            const m = url.match(/sceneIma\/(\d+)\/map\1\.swf_0\./); if (!m) continue;
-            const tex = L.loader.getRes(url); const bm = tex && tex.bitmap; if (!bm || !bm.width) continue;
-            const alvo = (VIS.batalha | 0) || +m[1];
-            if ((bm.__lr || +m[1]) === alvo) continue;
-            const fonte = await fonteBatalha(alvo).catch(() => null);
-            if (fonte && gravarTextura(tex, fonte)) bm.__lr = alvo;
-          }
+        try { await fundoDaLuta(w, j);
         } catch (e) { console.warn('[painelLR] visual batalha', e); }
       }
     } finally { aplicando = false; }
   }
   setInterval(aplicarVisual, 700);
+  // na luta confere mais vezes, para o fundo original quase não aparecer
+  let olhandoLuta = false;
+  setInterval(async () => {
+    if (olhandoLuta || !(VIS.batalha | 0)) return; olhandoLuta = true;
+    try { for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && f.contentWindow && f.contentWindow.Laya) await fundoDaLuta(f.contentWindow, j).catch(() => {}); } } finally { olhandoLuta = false; }
+  }, 120);
 
   // =====================================================================
   // Histórico de Arena/Coliseu: adversários (nome, nível, classe, servidor, poder quando o jogo tem)
@@ -4438,8 +4461,9 @@
       <div class="campo"><div>Crítico</div><select data-c="estiloCritico">${opcCrit.map(([v, n]) => `<option value="${v}" ${(cfg.estiloCritico || 'vermelho') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       ${sw('danoNormalClassico', 'Dano normal com números clássicos', 'usa os mesmos números antigos no dano comum')}</div>`;
     const fundos = Array.from({ length: 17 }, (_, i) => i + 1);
-    const blocoBatalha = `<div class="card"><h3>Fundo das batalhas</h3><p>17 cenários de luta do servidor. O escolhido vale para todas as lutas e entra na próxima luta, sem recarregar.</p></div>
-      <div class="grade"><div class="img ${!vc.batalha ? 'ativo' : ''}" data-fbatalha="0" style="display:grid;place-items:center;color:var(--mut)">Original</div>${fundos.map(n => `<div class="img ${vc.batalha === n ? 'ativo' : ''}" data-fbatalha="${n}"><img loading="lazy" src="${BAT_URL(n)}"><small>Cenário ${n}</small></div>`).join('')}</div>`;
+    const podeProprio = APP && !APP.android, batPropria = !!temas['batalha:proprio'];
+    const blocoBatalha = `<div class="card"><h3>Fundo das batalhas</h3><p>17 cenários de luta do servidor. O escolhido vale para todas as lutas e entra na próxima luta, sem recarregar.${podeProprio ? ' Também dá para usar uma imagem sua: o ideal é 1500×900, com o chão na metade de baixo.' : ''}</p></div>
+      <div class="grade"><div class="img ${!vc.batalha ? 'ativo' : ''}" data-fbatalha="0" style="display:grid;place-items:center;color:var(--mut)">Original</div>${podeProprio ? `<div class="img ${vc.batalha === -1 ? 'ativo' : ''}" data-fbatalha="-1" title="${batPropria ? 'Clique de novo para trocar a imagem' : ''}">${batPropria ? `<img src="lrtema://img/${encodeURIComponent(temas['batalha:proprio'])}?t=${batVersao}"><small>Sua imagem</small>` : '<div style="display:grid;place-items:center;height:100%;color:var(--mut);text-align:center;padding:8px">+ sua imagem</div>'}</div>` : ''}${fundos.map(n => `<div class="img ${vc.batalha === n ? 'ativo' : ''}" data-fbatalha="${n}"><img loading="lazy" src="${BAT_URL(n)}"><small>Cenário ${n}</small></div>`).join('')}</div>`;
     if (!APP) return blocoCastelo + blocoNumeros + blocoBatalha;
     return blocoCastelo + blocoNumeros + blocoBatalha + `<div class="card"><h3>Trocar qualquer imagem</h3><p>Clique numa imagem que o jogo acabou de carregar e escolha uma sua para colocar no lugar. Use o mesmo tamanho da original (aparece embaixo) — folhas de sprites com tamanho diferente ficam desalinhadas.</p>
       <div class="linha"><button class="btn sec" data-listar>Ler imagens de novo</button><button class="btn sec" data-recarregar>Recarregar abas</button><button class="btn sec" data-pasta>Abrir pasta de temas</button></div></div>
@@ -4626,7 +4650,16 @@
       }
       await definirVisual('castelo', v); toast('Castelo: ' + nomes[v] + '.'); renderizar(); return;
     }
-    if (b.dataset.fbatalha !== undefined) { const n = +b.dataset.fbatalha; await definirVisual('batalha', n); toast(n ? 'Cenário ' + n + ' nas batalhas.' : 'Batalhas com o fundo original.'); renderizar(); return; }
+    if (b.dataset.fbatalha !== undefined) { const n = +b.dataset.fbatalha;
+      if (n < 0 && (!(APP.temas() || {})['batalha:proprio'] || VIS.batalha === -1)) {   // sem imagem ainda, ou clicou de novo: escolhe o arquivo
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp';
+        inp.onchange = async () => { const f = inp.files[0]; if (!f) return;
+          try { const im = await createImageBitmap(f); im.close(); } catch (_) { toast('Não consegui abrir essa imagem. Use PNG, JPG ou WEBP.'); return; }
+          await APP.salvarTema('batalha:proprio', f.name, new Uint8Array(await f.arrayBuffer()));
+          cacheBatalha.delete(-1); batVersao = Date.now(); await definirVisual('batalha', -1); toast('Batalhas com a sua imagem, a partir da próxima luta.'); renderizar(); };
+        inp.click(); return;
+      }
+      await definirVisual('batalha', n); toast(n < 0 ? 'Batalhas com a sua imagem.' : n ? 'Cenário ' + n + ' nas batalhas.' : 'Batalhas com o fundo original.'); renderizar(); return; }
     if ('pasta' in b.dataset) { APP && APP.abrirPastaTemas(); return; }
     if (b.dataset.iniciar) { await iniciar(b.dataset.iniciar); toast('Iniciado: ' + (AUTOMACOES[b.dataset.iniciar] || AUTOMACOES[secao]).titulo); }
     else if ('parar' in b.dataset) { const m = b.dataset.parar || null; parar(m); toast(m ? 'Parado: ' + ((AUTOMACOES[m] || {}).titulo || m) : 'Parado.'); }

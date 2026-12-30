@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.42",
+    "versao": "1.18.43",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "06904a9b5345f389595e0adf57520837dec413978c38e103d0a663afd3ea830f",
-    "novidades": "S1 e S2 na mesma janela e luta inteligente (beta)"
+    "sha256": "6a23dc88bd7ce9aa55edec7578363a4a0d741622097826c530fd2b7b0009fbb4",
+    "novidades": ""
   },
   "launcher": {
     "versao": "1.18.8",
