@@ -1,19 +1,24 @@
 {
   "painel": {
-    "versao": "1.18.41",
+    "versao": "1.18.42",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "87dfc227913e8d11b4b99a3c11f6cbc0415fb1f8d1eb58fc39da07554843070c",
-    "novidades": ""
+    "sha256": "06904a9b5345f389595e0adf57520837dec413978c38e103d0a663afd3ea830f",
+    "novidades": "S1 e S2 na mesma janela e luta inteligente (beta)"
   },
   "launcher": {
-    "versao": "1.18.7",
+    "versao": "1.18.8",
     "pagina": "https://github.com/DevGustavo771/legend-remake-plus/releases/latest",
-    "novidades": "O launcher agora se atualiza sozinho. É a última vez que precisa baixar à mão.",
+    "novidades": "Contas do S1 e do S2 na mesma janela.",
     "exe": {
-      "url": "https://github.com/DevGustavo771/legend-remake-plus/releases/download/v1.18.7/LegendRemakePlus.exe",
-      "sha256": "b721e096c158521abbc59a2fd362b1543ac5ccc422377e12b2702fd83a0afd72",
-      "tamanho": 74577116
+      "url": "https://github.com/DevGustavo771/legend-remake-plus/releases/download/v.1.18.8/LegendRemakePlus.exe",
+      "sha256": "8f108c941a4c2254257c9b95e6ae67a5f5a2157a281aca5990dbd2bf071b919a",
+      "tamanho": 74607905
     }
+  },
+  "android": {
+    "versao": "1.18.8",
+    "pagina": "https://github.com/DevGustavo771/legend-remake-plus/releases/latest",
+    "novidades": "Contas do S1 e do S2 no mesmo app. Baixe o APK e instale por cima."
   }
 }

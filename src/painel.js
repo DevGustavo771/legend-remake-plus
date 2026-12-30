@@ -1056,12 +1056,10 @@
   // =====================================================================
   // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
   const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
-  const NOVIDADES = { versao: '1.18.29', itens: [
-    ['Missões de ciclo automáticas', 'Nova aba: mata os monstros da ilha, coleta, entrega cartas, joga o Mata-Rato e o QTE, tributa, fortalece e insere gema. Você escolhe em cada missão: fazer, pular ou parar. As que gastam ouro, energia ou soldados vêm em parar.'],
-    ['Ilha dos Einherjars', 'Nova aba: escolha o piso e o painel fica coletando os monstros para juntar essências de Einherjar.'],
-    ['Proteção da Ilha', 'Faz o evento dos Einherjars violentos: 20 médios, 10 avançados e o líder. Pode entrar sozinho quando abrir, é só ligar.'],
-    ['Aviso das minas de diamante', 'Quando o tempo da mina chega a zero, aparece um aviso que só some quando você confirmar.'],
-    ['Correções', 'A Expedição de Einherjar agora começa o dia sozinha, e o Bot de Planos só luta quando o monstro está no único caminho.'],
+  const NOVIDADES = { versao: '1.18.42', itens: [
+    ['S1 e S2 na mesma janela', 'As contas dos dois servidores ficam juntas na barra de abas, com S1 ou S2 ao lado do nome, todas rodando ao mesmo tempo. Clique no + e escolha o servidor no login. Cada servidor tem as próprias configurações.'],
+    ['Como receber o S1 e S2', 'Precisa do launcher 1.18.8. No PC ele baixa sozinho: vá em Configurações › Atualização e clique em Reiniciar o launcher. No Android, baixe o APK novo no site e instale por cima do atual.'],
+    ['Luta inteligente (beta)', 'Na Arena, no Coliseu e no Campo de Batalha, olha a vida, a fúria, as recargas e os efeitos para escolher a habilidade, a runa ou o Selo Sagrado. Vem desligada: ligue na aba Arena e Coliseu. Também dá para comparar a taxa de vitória com a do Auto do jogo.'],
   ] };
   function mostrarNovidades(forcar) {
     try { if (!forcar && localStorage.painelLR_novidades === NOVIDADES.versao) return; } catch (_) { return; }
