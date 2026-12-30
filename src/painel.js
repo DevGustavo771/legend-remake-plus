@@ -668,12 +668,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, ag_eremiterio: false, ag_ilha: false, ilhaPiso: 1, ilhaVezes: 0, ilhaEvMedio: true, ilhaEvAvancado: true, ilhaEvLider: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, agCampoSemGanho: false, ag_eremiterio: false, ag_ilha: false, ilhaPiso: 1, ilhaVezes: 0, ilhaEvMedio: true, ilhaEvAvancado: true, ilhaEvLider: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'arenaEin', 'expedicao', 'caminhoCeu', 'mimos', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'ag_eremiterio', 'ag_ilha', 'ilhaPiso', 'ilhaVezes', 'ilhaEvMedio', 'ilhaEvAvancado', 'ilhaEvLider', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'agCampoSemGanho', 'ag_eremiterio', 'ag_ilha', 'ilhaPiso', 'ilhaVezes', 'ilhaEvMedio', 'ilhaEvAvancado', 'ilhaEvLider', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -2080,7 +2080,7 @@
         await dorme(15000); continue;
       }
       if (nome !== 'castelo') { status(c, 'Campo de Batalha: voltando ao castelo para entrar'); await irCastelo(j); await dorme(1500); continue; }
-      { const rg = porConta.get(c.id); if (rg && rg.agenda && n <= 0) { status(c, 'Campo de Batalha: rodadas com ganhos de hoje concluídas ✔'); return; } }   // pela agenda, só com ganhos
+      { const rg = porConta.get(c.id); if (rg && rg.agenda && n <= 0 && cc(c, 'agCampoSemGanho') !== true) { status(c, 'Campo de Batalha: rodadas com ganhos de hoje concluídas ✔'); return; } }   // pela agenda, só com ganhos
       confirmarEntradaSemGanhos(j); j.__lrCampoAuto = true;
       if (Date.now() - pediu > 20000) {
         pediu = Date.now();
@@ -3761,7 +3761,7 @@
   const EVENTOS_AGENDA = [
     { id: 'eremiterio', nome: 'Eremitério da Guilda', modo: 'eremiterio', sub: 'entra quando o líder da guilda abrir, sobe em uma casa e joga o tabuleiro da memória', aberto: j => temGuilda(j) && eremAberto(j), dentro: j => noEremiterio(j) },
     { id: 'chefao', nome: 'Chefão Global', modo: 'chefao', imediato: true, sub: 'se prepara 1 minuto antes, entra assim que abre e volta ao castelo quando fecha', aberto: j => !!(j.chefeMundial && (j.jogador.nivel | 0) >= 20 && (j.chefeMundial.aberto() || chefaoPerto(j))), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
-    { id: 'campo', nome: 'Campo de Batalha', modo: 'campo', sub: 'nas horas em que abre, só enquanto houver rodadas com ganhos', aberto: j => janelaCampo(j).aberto && (j.jogador.warFieldCount | 0) > 0, dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
+    { id: 'campo', nome: 'Campo de Batalha', modo: 'campo', sub: 'nas horas em que abre, enquanto houver rodadas com ganhos', motivo: j => janelaCampo(j).aberto && (j.jogador.warFieldCount | 0) <= 0 && cc(j, 'agCampoSemGanho') !== true ? 'aberto, mas as rodadas com ganhos de hoje acabaram' : '', aberto: j => janelaCampo(j).aberto && ((j.jogador.warFieldCount | 0) > 0 || cc(j, 'agCampoSemGanho') === true), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
     { id: 'ilha', nome: 'Proteção da Ilha', modo: 'ilhaEvento', sub: '1h, 4h, 7h, 10h, 13h, 16h, 19h e 22h, até completar os prêmios do dia', aberto: j => (j.jogador.nivel | 0) >= 50 && defesaVale(j, j.__lrDefesa), dentro: j => cena(j) === 'batalha' || (cena(j) === 'campanha' && (j.cena.mapaId | 0) > 20000 && (j.cena.mapaId | 0) < 20005) },
     { id: 'arena', nome: 'Arena', modo: 'pvp', sub: '6h às 8h, 11h às 13h, 19h às 21h e 23h à 1h', aberto: j => dentroDaJanela(j, 'MatchTime', '06:00,08:00|11:00,13:00|19:00,21:00|23:00,01:00', 2), dentro: j => cena(j) === 'batalha' },
     { id: 'coliseu', nome: 'Coliseu', modo: 'pvp', sub: '9h às 11h e 21h às 23h', aberto: j => dentroDaJanela(j, 'MatchOfVehicleTime', '09:00,11:00|21:00,23:00', 2), dentro: j => cena(j) === 'batalha' },
@@ -3809,10 +3809,10 @@
         // o jogo só atualiza o estado do chefão quando alguém pergunta
         if (Date.now() - (agenda.pedido.get(c.id) || 0) > 45000 && marcados.some(e => e.id === 'chefao')) {
           agenda.pedido.set(c.id, Date.now());
-          try { await j.chefeMundial.templates(); if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
+          try { await Promise.race([j.chefeMundial.templates(), dorme(4000)]); if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
         }
         if (j.eremiterio && marcados.some(e => e.id === 'eremiterio') && Date.now() - (agenda.pedido.get(c.id + 'e') || 0) > 60000) { agenda.pedido.set(c.id + 'e', Date.now()); try { if (temGuilda(j) && !noEremiterio(j)) j.eremiterio.enviar({ acao: 'ver' }); } catch (_) {} }
-        if (!j.__lrDefesa && marcados.some(e => e.id === 'ilha')) try { j.__lrDefesa = (await importar(c, 'eventos_mapa/fadas.js')).defesa; } catch (_) {}
+        if (!j.__lrDefesa && marcados.some(e => e.id === 'ilha')) try { const m = await Promise.race([importar(c, 'eventos_mapa/fadas.js'), dorme(8000)]); if (m) j.__lrDefesa = m.defesa; } catch (_) {}
         for (const e of EVENTOS_AGENDA) {
           const k = c.id + '|' + e.id; let ab = false; try { ab = e.aberto(j); } catch (_) {}
           if (ab) agenda.fechou.delete(k);
@@ -3846,10 +3846,10 @@
     for (const f of document.querySelectorAll('iframe')) {
       const j = jogoSync(f); if (!j || !j.jogador || !j.jogador.id) continue; const id = j.jogador.id;
       const on = EVENTOS_AGENDA.filter(e => cc(id, 'ag_' + e.id) === true); const ab = on.filter(e => { try { return e.aberto(j); } catch (_) { return false; } });
-      agora.push(`<p style="margin:6px 0 0"><b>${esc(j.jogador.apelido || '#' + id)}</b><br><small style="color:var(--mut)">${on.length ? (ab.length ? 'aberto agora: ' + ab.map(e => esc(e.nome) + (agenda.feito.has(id + '|' + e.id) ? ' (já atendido)' : '')).join(', ') : 'esperando o próximo horário') : 'nada marcado'}</small></p>`);
+      agora.push(`<p style="margin:6px 0 0"><b>${esc(j.jogador.apelido || '#' + id)}</b><br><small style="color:var(--mut)">${on.length ? (ab.length ? 'aberto agora: ' + ab.map(e => esc(e.nome) + (agenda.feito.has(id + '|' + e.id) ? ' (já atendido)' : '')).join(', ') : 'esperando o próximo horário') : 'nada marcado'}${on.map(e => { try { const t = e.motivo && e.motivo(j); return t ? `<br><span style="color:#e0a060">${esc(e.nome)}: ${esc(t)}</span>` : ''; } catch (_) { return ''; } }).join('')}</small></p>`);
     }
     return `<div class="card"><h3>Entrar sozinho nos eventos</h3><p>Deixe o launcher aberto com a conta logada. Quando um evento marcado abrir, o painel avisa 15 segundos antes e entra. No Chefão Global ele se prepara 1 minuto antes, para entrar assim que abrir.</p>${l.length ? agora.join('') : ''}</div>`
-      + barraConta() + `<div class="card"><h3>Eventos</h3>${EVENTOS_AGENDA.map(e => sw('ag_' + e.id, e.nome, e.sub)).join('')}</div>
+      + barraConta() + `<div class="card"><h3>Eventos</h3>${EVENTOS_AGENDA.map(e => sw('ag_' + e.id, e.nome, e.sub) + (e.id === 'campo' && vc('ag_campo') ? sw('agCampoSemGanho', 'Campo: entrar mesmo sem ganhos', 'continua entrando depois que as rodadas com ganhos do dia acabam') : '')).join('')}</div>
       <div class="card"><h3>Se a conta estiver ocupada</h3>${sw('agInterromper', 'Interromper e voltar depois', 'espera a luta atual acabar, faz o evento e retoma a automação que estava rodando. Desligado: só entra se a conta estiver livre')}
       <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Eremitério, Chefão, Campo de Batalha, Proteção da Ilha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
   }
@@ -4560,7 +4560,7 @@
       salvarCfg(); toast('Salvo só para esta conta.'); renderizar(); return;
     }
     cfg[k] = val;
-    if (/^lojaG|^ciclo/.test(k)) renderizar();
+    if (/^lojaG|^ciclo|^ag_campo/.test(k)) renderizar();
     salvarCfg(); aplicarVelocidade(); toast(POR_CONTA.has(k) ? 'Padrão salvo (contas com ajuste próprio não mudam).' : 'Configuração salva.');
   });
 
