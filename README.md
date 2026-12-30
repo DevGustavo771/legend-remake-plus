@@ -23,6 +23,8 @@
 | **Missões de ciclo** | Faz as 200 da semana: ilha, coletas, cartas, Mata-Rato, QTE, tributos, fortalecer e gema. Em cada tipo você escolhe fazer, pular (10 diamantes vinculados) ou parar. |
 | **Ilha dos Einherjars** | Coleta os monstros do piso escolhido para juntar essências e faz a **Proteção da Ilha** (médios, avançados e líder), entrando sozinho quando abre, se você ligar. |
 | **Arena e Coliseu** | Cria a sala, entra na fila, luta e repete. Abertura configurável (ex.: runa **Z** e depois habilidade **4**) antes de ligar o Auto. |
+| **Luta inteligente (beta)** | Opcional, na Arena, no Coliseu e no Campo de Batalha: olha vida, fúria, recargas e efeitos e escolhe a habilidade, a runa ou o Selo Sagrado. Dá para comparar a taxa de vitória com a do Auto do jogo. Vem desligada. |
+| **S1 e S2 juntos** | Contas dos dois servidores na mesma janela, com o servidor ao lado do nome. Cada servidor tem as próprias configurações. |
 | **Histórico de PvP** | Adversários (nome, nível, classe), resultado e taxa de vitória do dia e dos últimos 7 dias por conta. |
 | **Bot de Planos** | Escolha o tipo: **atual, baixo, médio ou grande**. Garante a mina do 1º piso (Elite opcional), pega as chaves de ouro no transmissor secundário (2 no grande), sobe pelos pisos e, em cada sala do olho, **coleta todos os baús** antes de ocupar a mina. |
 | **Minas** | Contador de todas as minas sem abrir o jogo e botão **Coletar tudo** (ou coleta automática). |

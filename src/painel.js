@@ -706,12 +706,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, agCampoSemGanho: false, ag_ilha: false, ilhaPiso: 1, ilhaVezes: 0, ilhaEvMedio: true, ilhaEvAvancado: true, ilhaEvLider: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, lutaIntel: false, lutaCompara: false, lutaCura: 50, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, agCampoSemGanho: false, ag_ilha: false, ilhaPiso: 1, ilhaVezes: 0, ilhaEvMedio: true, ilhaEvAvancado: true, ilhaEvLider: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'arenaEin', 'expedicao', 'caminhoCeu', 'mimos', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'agCampoSemGanho', 'ag_ilha', 'ilhaPiso', 'ilhaVezes', 'ilhaEvMedio', 'ilhaEvAvancado', 'ilhaEvLider', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
+  const POR_CONTA = new Set(['lutaIntel', 'lutaCompara', 'lutaCura', 'campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'agCampoSemGanho', 'ag_ilha', 'ilhaPiso', 'ilhaVezes', 'ilhaEvMedio', 'ilhaEvAvancado', 'ilhaEvLider', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -787,7 +787,7 @@
   }
   // runa não usa 'habilitado'; a vez do jogador é vista pelas habilidades normais da barra
   // sequências, volta rápida e ressurreição só agem com a automação daquele conteúdo ligada NAQUELA conta; jogando à mão o painel não interfere
-  const MODOS_DE = { pvp: ['pvp'], chefe: ['chefao', 'diarias'], planos: ['planos', 'diarias'] };
+  const MODOS_DE = { pvp: ['pvp'], chefe: ['chefao', 'diarias'], planos: ['planos', 'diarias'], luta: ['pvp', 'campo'] };
   const automatizando = (id, tipo) => { const r = porConta.get(id); return !!r && MODOS_DE[tipo].includes(r.modo); };
   const modoPet = hud => !!(hud && hud.petCont && hud.petCont.visible);
   const minhaVez = hud => !!(hud && ((modoPet(hud) ? hud.petItens : hud.heroiItens) || []).some(x => x && x.habilitado));
@@ -835,6 +835,129 @@
       const idx = (r.i + n) % seq.length; const it = itens[idx];
       if (pronto(it, c.hud)) { it._clique(null); r.ult = Date.now(); r.i = (idx + 1) % seq.length; return; }
     }
+  }
+  // =====================================================================
+  // Luta inteligente (Arena, Coliseu e Campo): a cada vez de agir, dá uma nota para cada habilidade, runa e selo pronto, conforme o momento, e usa a maior.
+  // Só usa o que aparece na tela da luta: vida de todos, a própria fúria e despertar, recargas e os efeitos bons e ruins de cada um.
+  // A nota está em "pontos de ataque": 100 = um ataque básico. As chaves são o SonType da habilidade na tabela do jogo.
+  // =====================================================================
+  const L_EXTRA = { 103: 40, 112: 110, 116: 60, 118: 110, 212: 80, 213: 150, 214: 90, 215: 60, 303: 140, 309: 60, 311: 60, 318: 50, 704: 90, 705: 40, 707: 200, 7053: 60, 7054: 150, 723: 120, 7252: 50, 7253: 60 };   // dano por turno, atordoar, enfraquecer
+  const L_ALVOS = { 2: () => 2, 3: n => n, 8: n => Math.ceil(n / 2), 10: n => Math.ceil(n / 2), 14: n => Math.ceil(n / 2), 16: n => Math.min(n, 3), 19: n => Math.min(n, 1.5), 20: n => Math.min(n, 2.5) };
+  const entre = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lCD = it => it.emCd ? Math.max(0, (it._cdDur || 0) - (performance.now() - (it._cdIni || 0))) : 0;
+  // x = foto do momento: { hp, queda (parte da vida perdida por segundo), sp, pet, despertar, cura (limite escolhido), inim: [{hp, bons, ids}], ali: [{hp, maus, eu}], ids, poupar, superPronto }
+  function notaLuta(d, x) {
+    const son = +d.SonType, n = Math.max(1, x.inim.length), falta = 1 - x.hp, custo = +d.Cost || 0, lam = x.sp >= 85 ? 0.3 : x.poupar ? 3 : 1;
+    const perigo = Math.max(entre((0.7 - x.hp) / 0.5), entre((0.45 - (x.hp - x.queda * 8)) / 0.45));
+    const pior = x.ali.reduce((a, b) => b.hp < a.hp ? b : a, { hp: 1 }), equipe = x.ali.reduce((t, a) => t + entre((0.7 - a.hp) / 0.5), 0) / Math.max(1, x.ali.length);
+    const vidaInim = x.inim.reduce((t, a) => t + a.hp, 0) / n, acabando = n === 1 && vidaInim < 0.2 && perigo < 0.6, prep = v => acabando ? v * 0.2 : v;   // inimigo quase morto: não perde a vez se preparando
+    const ids = String(d.BufferIds || '').split(',').map(Number).filter(Boolean), jaTenho = ids.some(i => x.ids.has(i)), todosTem = ids.length > 0 && x.inim.every(a => ids.some(i => a.ids.has(i)));
+    const furia = x.pet ? (custo < 0 ? 0.25 * custo : 0) : lam * custo, novo = v => jaTenho ? 0 : v;   // novo: não repete um efeito que ainda está ativo em mim
+    const bons = x.inim.reduce((t, a) => t + Math.min(3, a.bons), 0), maus = x.ali.reduce((t, a) => t + Math.min(3, a.maus), 0), meusMaus = (x.ali.find(a => a.eu) || { maus: 0 }).maus;
+    switch (son) {
+      case 9009: return [(x.hp <= x.cura || x.hp - x.queda * 6 <= 0.2) && (falta >= (x.curaRuna || 50) / 100 * 0.7 || x.hp < 0.3) ? 650 + 500 * perigo : 0, 'cura'];
+      case 1001: case 2001: case 3001: return [x.queda > 0 && x.hp < 0.85 ? novo(130 + 480 * perigo) : 0, 'selo'];
+      case 9003: return [perigo > 0.1 ? novo(150 + 600 * perigo) : 0, 'proteção'];
+      case 9001: return [prep(x.pet ? 140 : x.sp <= 35 ? 420 : x.sp <= 60 ? 200 : 0), 'fúria'];
+      case 9002: return [prep(novo(x.superPronto || x.pet ? 480 : 150)), 'mais dano'];
+      case 9004: return [prep(bons >= 2 ? 130 * bons : 0), 'tirar efeitos bons'];
+      case 206: return [prep(bons >= 2 ? 110 * bons + furia : 0), 'tirar efeitos bons'];
+      case 9005: case 306: case 713: return [maus >= 2 || (meusMaus && perigo > 0.5) ? 110 * maus + furia : 0, 'limpar efeitos ruins'];
+      case 9006: case 9007: return [prep(todosTem ? 0 : 380), 'controle'];
+      case 9010: return [prep(todosTem ? 0 : 260), 'controle'];
+      case 9008: return [prep(todosTem || vidaInim < 0.3 ? 0 : 340), 'sangramento'];
+      case 9991: return [x.hp < 0.8 ? 80 + 300 * perigo : 0, 'cura'];
+      case 219: return [prep(x.sp <= 35 ? 380 : x.sp <= 55 ? 180 : 0), 'fúria'];
+      case 106: return [prep(novo(x.queda > 0 ? 170 + furia : 0)), 'refletir'];
+      case 113: return [novo(perigo > 0.05 ? 110 + 480 * perigo + furia : 0), 'escudo'];
+      case 319: return [novo(perigo > 0.05 ? 130 + 560 * perigo + furia : 0), 'escudo'];
+      case 119: return [novo(perigo > 0.3 ? 100 + 620 * perigo + furia : 0), 'cura'];
+      case 114: case 117: return [prep(novo((x.queda > 0 ? 90 : 0) + 420 * Math.max(equipe, perigo * 0.8) + 40 * (x.ali.length - 1) + furia)), 'defesa da equipe'];
+      case 7162: return [novo(perigo > 0.05 || equipe > 0.1 ? 150 + 350 * Math.max(perigo, equipe) : 0), 'escudo'];
+      case 312: case 714: return [pior.hp < 0.72 ? 760 * (1 - pior.hp) + furia : 0, 'cura'];
+      case 317: return [pior.hp < 0.4 ? 1000 * (1 - pior.hp) + furia : 0, 'cura'];
+      case 314: case 715: { const t = x.ali.reduce((q, a) => q + Math.min(0.5, 1 - a.hp), 0); return [t > 0.25 ? 750 * t + furia : 0, 'cura']; }
+      case 313: return [prep(novo(200 + furia)), 'roubo de vida'];
+      case 709: case 727: case 718: return [prep(novo(x.despertar >= 1200 ? 330 : 0)), 'fortalecer'];
+      case 7092: case 7272: return [novo(x.despertar >= 900 ? 260 + (falta > 0.25 ? 450 * Math.max(perigo, 0.3) : 0) : 0), 'cura'];
+      case 7182: return [novo(x.despertar >= 900 && pior.hp < 0.55 ? 250 + 450 * (1 - pior.hp) : 0), 'proteção'];
+    }
+    const P = +d.Parameter1 || 0;
+    if (!(P > 0)) return [+d.AcceptObject === 4 ? prep(novo(120 + furia)) : 0, 'efeito'];
+    let v = P * (L_ALVOS[+d.AcceptObject] ? L_ALVOS[+d.AcceptObject](n) : 1) + (L_EXTRA[son] || 0) * (todosTem ? 0.2 : acabando ? 0.3 : 1) + furia;
+    if (son === 203 && falta > 0.2) v += 160 * entre(falta * 1.6);
+    if (son === 218 && falta > 0.2) v += 90;
+    if (+d.AcceptObject === 5 && x.inim.some(a => a.hp < 0.25)) v += 90;   // acerta quem está com menos vida: finaliza
+    return [v, 'ataque'];
+  }
+  const ehLutaPvp = c => { try { return [...c.modelo.papeis.values()].some(i => i.face === 2 && i.tipoPapel === 'heroi' && !i.pet && i.type !== 3 && i.userId > 0); } catch (_) { return false; } };
+  const lutaUltima = new Map();   // conta -> o que foi usado na última luta, para mostrar no painel
+  function fotoLuta(j, c, m) {
+    const mod = c.modelo, eu = mod.selfHero, vida = i => entre((+i.bloodA || 0) / (+i.totalBloodA || 1));
+    const efeitos = i => {
+      const p = c.papeis.get(i.livingId), o = { bons: 0, maus: 0, ids: new Set() };
+      if (p && p.buffs) for (const b of p.buffs.values()) {
+        if (!(b.curTurn > 0)) continue; o.ids.add(+b.templateId);
+        const t = j.dados.buff(b.templateId); if (!t || !t.Icon || +(t.Dispel || 0)) continue;   // só conta o que dá para dispersar
+        if (+t.AttackData === 1) o.bons++; else if (+t.AttackData === 2) o.maus++;
+      }
+      return o;
+    };
+    const vivos = f => [...mod.papeis.values()].filter(i => i.face === f && (!i.pet || i.petArena) && i.bloodA > 0 && i.vivo !== false).map(i => Object.assign({ hp: vida(i), eu: i === eu }, efeitos(i)));
+    const hp = vida(eu), t = Date.now(); m.vidas.push([t, hp]); while (t - m.vidas[0][0] > 10000) m.vidas.shift();
+    let perdeu = 0; for (let k = 1; k < m.vidas.length; k++) perdeu += Math.max(0, m.vidas[k - 1][1] - m.vidas[k][1]);
+    return { hp, queda: perdeu / 10, sp: +eu.sp || 0, pet: modoPet(c.hud), despertar: +eu.awaken || 0, inim: vivos(2), ali: vivos(1), ids: efeitos(eu).ids };
+  }
+  function lutaInteligente(j, c) {
+    const m = c.__lrInt, hud = c.hud, eu = c.modelo.selfHero, agora = Date.now(); if (!hud || !eu || !c.liberada) return;
+    const x = fotoLuta(j, c, m); if (!(eu.bloodA > 0) || !x.inim.length) return;
+    // sem poder agir por muito tempo: deixa o Auto do jogo destravar
+    if (!hud.habilitado) { if (!m.parado) m.parado = agora; if (agora - m.parado > 20000 && !c.auto) { c.definirAuto(true); m.parado = agora; } return; }
+    m.parado = 0; if (c.auto) c.definirAuto(false);
+    if (agora - m.ult < 700) return;
+    const itens = [...(x.pet ? hud.petItens : (hud.heroiItens || []).slice(0, 5)), hud.selo, ...(hud.runas || []), hud.casalItem].filter(it => it && it._data && !it.trancado && it.visible !== false);
+    const supers = x.pet ? [] : itens.filter(it => +it._data.Cost <= -70 && +it._data.Parameter1 > 0);
+    x.superPronto = supers.some(it => !it.emCd && x.sp >= -it._data.Cost); x.poupar = !x.superPronto && supers.some(it => lCD(it) < 6000 && x.sp >= -it._data.Cost - 45);
+    x.cura = entre((+cc(j.jogador.id, 'lutaCura') || 50) / 100, 0.1, 0.9);
+    let melhor = null, nota = 0, porque = '';
+    for (const it of itens) {
+      if (!it.habilitado || it.emCd || (m.ruim.get(it) || 0) > agora) continue;
+      if (+it._data.SonType === 9009) { const b = j.dados.buff(String(it._data.BufferIds).split(',')[0]); x.curaRuna = b && +b.ValuePercent > 0 ? +b.ValuePercent : 50; }
+      const [v, p] = notaLuta(it._data, x); if (v > nota) { nota = v; melhor = it; porque = p; }
+    }
+    // despertar cheio: solta antes a habilidade forte que já estiver pronta, depois vira o pet. Cura urgente vem primeiro
+    const forteAntes = supers.includes(melhor) && !m.antesDespertar;
+    if (!x.pet && x.despertar >= 3000 && eu.livingId2 && !eu.transformado && !(melhor && (forteAntes || (nota >= 600 && porque !== 'ataque'))) && c.clicarDespertar()) { m.ult = agora; m.antesDespertar = false; m.item = null; m.usos.push(['Despertar', x.hp, 'virou o pet']); return; }
+    if (!melhor || nota < 110) return;   // nada melhor que o ataque básico: guarda a fúria
+    // habilidade que saiu entra em recarga; se voltou a ficar pronta sem ter entrado, o jogo recusou
+    const saiu = +melhor._data.CoolDown > 0 ? (melhor._cdIni || 0) >= m.pediu : agora - m.ult > 1300; if (m.item && saiu) m.recusas = 0;
+    if (m.item === melhor && agora - m.ult < 3000 && !saiu) { m.ruim.set(melhor, agora + 6000); m.item = null; if (++m.recusas >= 6) throw new Error('o jogo recusou as habilidades'); return; }   // não saiu: tenta outra
+    if (x.despertar >= 3000 && supers.includes(melhor)) m.antesDespertar = true;
+    m.item = melhor; m.ult = agora; m.pediu = performance.now(); melhor._clique(null); m.usos.push([melhor._data.TemplateName || String(melhor._data.TemplateId), x.hp, porque]);
+  }
+  // decide uma vez por luta se esta vai com a luta inteligente. Em "comparar", uma sim e outra não, para medir de verdade
+  function intelAtiva(j, c, id) {
+    if (cc(id, 'lutaIntel') !== true || !automatizando(id, 'luta') || !c.modelo || !c.modelo.selfHero || !c.papeis || (c.prep && c.prep.battleType === 16)) return false;
+    if (!c.__lrInt) {
+      let vai = ehLutaPvp(c);
+      if (!vai) { c.__lrInt = { vai: false, fora: true }; return false; }   // monstro ou torre: fica com o Auto e não entra na comparação
+      if (cc(id, 'lutaCompara') === true) { const k = 'painelLR_lutaN_' + id; let n = 0; try { n = (+localStorage.getItem(k) || 0) + 1; localStorage.setItem(k, n); } catch (_) {} vai = n % 2 === 1; }
+      c.__lrInt = { vai, vidas: [], ruim: new Map(), usos: [], ult: 0, recusas: 0, item: null, pediu: 0, parado: 0 }; if (vai) lutaUltima.set(id, c.__lrInt);
+      console.info('[painelLR] luta', vai ? 'inteligente' : 'com o Auto', j.jogador.apelido, 'tipo', c.prep && c.prep.battleType);
+    }
+    return c.__lrInt.vai && !c.__lrInt.erro;
+  }
+  const marcaLuta = cn => { const i = cn && cn.__lrInt; return i && !i.fora && !i.erro ? (i.vai ? 'i' : 'a') : undefined; };
+  function estLuta(id, modo) { const l = [...historico, ...histCampo].filter(x => x.contaId === id && x.m === modo), v = l.filter(x => x.r === 'v').length, n = v + l.filter(x => x.r === 'd').length; return { v, n, taxa: n ? Math.round(v * 100 / n) : 0 }; }
+  function blocoLuta() {
+    const linhas = contasAbertas().map(c => {
+      const i = estLuta(c.id, 'i'), a = estLuta(c.id, 'a'), u = lutaUltima.get(c.id); if (!i.n && !a.n && !u) return '';
+      const t = e => e.n ? `<b>${e.taxa}%</b> (${e.v} de ${e.n})` : 'nenhuma luta ainda';
+      return `<div style="border-top:1px solid var(--ln);padding:9px 0 2px"><b>${esc(c.nome)}</b><br><small>Vitórias com a luta inteligente: ${t(i)}<br>Vitórias com o Auto do jogo: ${t(a)}</small>${i.n && a.n && Math.min(i.n, a.n) < 30 ? '<br><small style="color:var(--mut)">com menos de 30 lutas de cada, ainda pode ser sorte</small>' : ''}${u && u.usos.length ? `<details style="margin-top:5px"><summary style="cursor:pointer"><small>Última luta inteligente: ${u.usos.length} ações</small></summary><small style="color:var(--mut)">${u.usos.slice(-40).map(([n, h, p]) => `${esc(n)} · ${p} · vida ${Math.round(h * 100)}%`).join('<br>')}</small></details>` : ''}${u && u.erro ? `<br><small style="color:#e0a060">parou no meio e passou para o Auto: ${esc(u.erro)}</small>` : ''}</div>`;
+    }).join('');
+    return `<div class="card"><h3>Luta inteligente (beta)</h3><p>Olha a vida, a fúria, as recargas e os efeitos da luta e escolhe a habilidade, a runa ou o Selo Sagrado para cada momento. Vale para Arena, Coliseu e Campo de Batalha, com a automação ligada.</p>
+      ${sw('lutaIntel', 'Usar a luta inteligente', 'no lugar da abertura e do Auto do jogo, só contra jogadores')}${sw('lutaCompara', 'Comparar com o Auto', 'uma luta com cada, para ver qual ganha mais na sua conta')}
+      <div class="campo"><div>Runa de cura com vida abaixo de${marca('lutaCura')}<br><small style="color:var(--mut)">se a vida cair rápido, usa um pouco antes</small></div><select data-c="lutaCura">${[30, 40, 50, 60, 70].map(v => `<option value="${v}" ${+vc('lutaCura') === v ? 'selected' : ''}>${v}%</option>`).join('')}</select></div>${linhas}</div>`;
   }
   // =====================================================================
   // Fama (posto atual, quanto falta para o próximo, fama do dia) — tabela UpGradeTempInfo Types 14, como a ficha do jogo
@@ -1108,7 +1231,8 @@
         if (c.acabou) continue;
         const pvp = c.prep && c.prep.battleType === 10;   // salas de Arena/Coliseu
         const idc = j.jogador && j.jogador.id; const seq = String(cc(idc, 'aberturaTeclas') || '').toLowerCase().split(/[\s,>]+/).filter(Boolean);
-        if (pvp && automatizando(idc, 'pvp') && cc(idc, 'aberturaPvp') !== false && seq.length) {
+        if (intelAtiva(j, c, idc)) { try { lutaInteligente(j, c); } catch (e) { c.__lrInt.erro = e.message || String(e); console.warn('[painelLR] luta inteligente', e); } if (!c.__lrInt.erro) continue; }
+        if (pvp && automatizando(idc, 'pvp') && cc(idc, 'aberturaPvp') !== false && seq.length && !(c.__lrInt && c.__lrInt.erro)) {
           const ab = c.__lrAbertura || (c.__lrAbertura = { i: 0, t0: Date.now(), ult: 0 });
           if (ab.i < seq.length && Date.now() - ab.t0 < 30000) {
             if (c.auto) c.definirAuto(false);                       // abertura manual primeiro
@@ -1330,7 +1454,7 @@
         const rec = registrarLuta(j, cn); if (!rec) continue;
         cn.__lrHist = rec;
         const off = j.socket.ao(4103, pk => {
-          try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; }
+          try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; } rec.m = marcaLuta(cn);
           historico.push(rec); salvarHist(); try { off && off(); } catch (_) {}
           if (secao === 'pvp' || secao === 'contas') desenharSecao();
         });
@@ -1865,7 +1989,7 @@
           if (!ops.length) continue;   // torre/monstro do mapa: não conta
           const rec = { t: Date.now(), k: 'luta', contaId: j.jogador.id, conta: j.jogador.apelido, r: null, op: [...new Set(ops.map(h => h.nickName))].slice(0, 3) }; const t0 = Date.now();
           const off = j.socket.ao(4103, pk => {
-            try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; } rec.dur = Math.round((Date.now() - t0) / 1000);
+            try { rec.r = pk.msg.int(1) === 2 ? 'd' : 'v'; } catch (_) { rec.r = '?'; } rec.dur = Math.round((Date.now() - t0) / 1000); rec.m = marcaLuta(cn);
             try { off && off(); } catch (_) {}
             anotarCampo(rec);
           });
@@ -4458,7 +4582,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'ciclo' ? blocoCiclo() : secao === 'ilha' ? blocoIlha() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? barraConta() + blocoLuta() + blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'ciclo' ? blocoCiclo() : secao === 'ilha' ? blocoIlha() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() + blocoLuta() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
