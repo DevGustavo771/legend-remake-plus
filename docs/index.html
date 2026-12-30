@@ -35,6 +35,7 @@ h3{font-size:18px;font-weight:600;margin:0 0 4px}
 p{margin:0 0 16px;max-width:62ch}
 .sub{font-size:19px;color:var(--mut)}
 .btn{display:inline-block;background:linear-gradient(180deg,var(--ouro),var(--ouro2));color:#241300;font:600 18px/1.2 Inter,system-ui,sans-serif;text-decoration:none;border:0;border-radius:10px;padding:16px 26px;cursor:pointer}
+.baixar{display:flex;flex-wrap:wrap;gap:12px}
 .btn:hover{filter:brightness(1.08)}
 .btn.sec{background:none;color:var(--tx);border:1px solid var(--linha);font-size:16px;padding:12px 18px}
 :focus-visible{outline:3px solid var(--ouro);outline-offset:3px;border-radius:6px}
@@ -64,6 +65,7 @@ footer{border-top:1px solid var(--linha);padding:26px 0 40px;color:var(--mut);fo
  section{padding:52px 0}
  nav{gap:16px}
  .btn:not(.sec){display:block;text-align:center}
+ .baixar .btn{flex:1 1 230px}
 }
 @media(max-width:460px){nav a:first-child{display:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -79,8 +81,8 @@ footer{border-top:1px solid var(--linha);padding:26px 0 40px;color:var(--mut);fo
   <div>
     <h1>Legend Remake Plus</h1>
     <p class="sub">Launcher grátis para o Legend Remake. Ele faz as diárias, os planos, a Arena e o Campo de Batalha nas contas que você escolher, todas ao mesmo tempo.</p>
-    <a class="btn" data-baixar href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Windows</a>
-    <p class="info" id="versao">Grátis, sem instalação e com código aberto.</p>
+    <div class="baixar"><a class="btn" data-baixar href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Windows</a><a class="btn" data-baixar-apk href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Android</a></div>
+    <p class="info" id="versao">Grátis e com código aberto.</p>
   </div>
   <img class="tela" src="img/diarias.png" width="411" height="829" alt="Painel do launcher na aba Diárias, com quatro contas marcadas e o botão Iniciar">
 </main>
@@ -107,13 +109,20 @@ footer{border-top:1px solid var(--linha);padding:26px 0 40px;color:var(--mut);fo
 
 <section id="instalar"><div class="c">
   <h2>Como instalar</h2>
+  <h3 style="margin-top:26px">No Windows</h3>
   <ol>
     <li>Baixe o arquivo <b>.zip</b> e extraia em uma pasta.</li>
     <li>Abra o <b>LegendRemakePlus-portable.exe</b>. O nome do arquivo inclui o número da versão.</li>
     <li>Se aparecer "O Windows protegeu o computador", clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. O aviso aparece porque o programa não tem assinatura digital paga.</li>
     <li>Entre na sua conta pela página do jogo, que abre dentro do launcher. A tecla <b>F2</b> abre e fecha o painel.</li>
   </ol>
-  <p style="margin-top:26px"><a class="btn" data-baixar href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Windows</a></p>
+  <h3 style="margin-top:34px">No Android</h3>
+  <ol>
+    <li>Toque em <b>Baixar para Android</b> pelo celular e abra o arquivo <b>.apk</b>.</li>
+    <li>Se o celular pedir, permita instalar apps do seu navegador. O aviso aparece porque o app não está na Play Store.</li>
+    <li>Entre na sua conta pela página do jogo. O painel fica na barra de ícones, à direita.</li>
+  </ol>
+  <div class="baixar" style="margin:26px 0 16px"><a class="btn" data-baixar href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Windows</a><a class="btn" data-baixar-apk href="https://github.com/DevGustavo771/legend-remake-plus/releases/latest">Baixar para Android</a></div>
   <p class="aviso">O launcher não digita a sua senha nem envia os seus dados para outro lugar. Quem quiser conferir pode ler o <a href="https://github.com/DevGustavo771/legend-remake-plus">código no GitHub</a>.</p>
 </div></section>
 
@@ -133,11 +142,11 @@ footer{border-top:1px solid var(--linha);padding:26px 0 40px;color:var(--mut);fo
 </div></footer>
 
 <script>
-// aponta o botão direto para o .zip da versão mais recente; se o GitHub não responder, fica o link da página de versões
+// aponta os botões direto para os arquivos da versão mais recente; se o GitHub não responder, fica o link da página de versões
 fetch('https://api.github.com/repos/DevGustavo771/legend-remake-plus/releases/latest').then(r=>r.ok?r.json():Promise.reject()).then(v=>{
-  const a=(v.assets||[]).find(x=>/windows.*\.zip$/i.test(x.name)); if(!a) return;
-  document.querySelectorAll('[data-baixar]').forEach(b=>b.href=a.browser_download_url);
-  document.getElementById('versao').textContent='Launcher '+v.tag_name+', '+Math.round(a.size/1048576)+' MB. Grátis, sem instalação e com código aberto.';
+  const acha=r=>(v.assets||[]).find(x=>r.test(x.name)), liga=(q,a)=>{if(a)document.querySelectorAll(q).forEach(b=>b.href=a.browser_download_url)};
+  const win=acha(/windows.*\.zip$/i); liga('[data-baixar]',win); liga('[data-baixar-apk]',acha(/\.apk$/i));
+  if(win) document.getElementById('versao').textContent='Launcher '+v.tag_name+'. Grátis e com código aberto.';
 }).catch(()=>{});
 document.getElementById('copiar').onclick=async e=>{
   const c=document.getElementById('pix'); 
