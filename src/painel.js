@@ -301,14 +301,21 @@
   // do jogo (entrarPelaJanela → 8258). O jogo leva ao mapa do chefão ("campanha") e começa a luta sozinho;
   // ao morrer (resultado 2) volta ao mapa e reentra na luta por conta própria. O painel só liga o Auto,
   // conta as lutas e volta ao castelo quando o chefão fecha.
+  // segundos até a abertura mais próxima (negativo = já passou), pelos horários da tabela do jogo: "11:00" ou "17:00-18:00 / 21:00"
+  function faltaChefao(j) {
+    const t = (j.chefeMundial && j.chefeMundial._tpls) || [], agora = horaJogo(j), seg = agora.getHours() * 3600 + agora.getMinutes() * 60 + agora.getSeconds();
+    const hs = t.flatMap(x => String(x.OpenTime || '').split('/').map(p => (/(\d+):(\d+)/.exec(p) || []).slice(1).map(Number)).filter(p => p.length === 2)); if (!hs.length) hs.push([11, 0], [17, 0], [21, 0]);
+    return hs.map(([h, m]) => h * 3600 + m * 60 - seg).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+  }
+  const chefaoPerto = (j, antes = 60) => { const f = faltaChefao(j); return f <= antes && f > -90; };
   async function loopChefao(c, ativo) {
-    let j = c.jogo; const cm = () => j.chefeMundial; let lutas = 0, entrouEm = 0;
+    let j = c.jogo; const cm = () => j.chefeMundial; let lutas = 0, entrouEm = 0, pediu = 0;
     const off = j.socket.ao(4103, () => { if (cena(j) === 'batalha' || cena(j) === 'campanha') { lutas++; placar(c).v = lutas; } });
     try {
       while (ativo()) {
         try {
           const novo = await pegarJogo(c.frame).catch(() => null); if (novo && novo !== j) j = c.jogo = novo;
-          try { cm().pedirEstados && cm().pedirEstados(); } catch (_) {}
+          if (Date.now() - pediu > 900) { pediu = Date.now(); try { cm().pedirEstados && cm().pedirEstados(); } catch (_) {} }
           const tpls = await cm().templates();
           const aberto = tpls.find(t => cm().estado(t) === 0);
           const cn = cena(j);
@@ -321,13 +328,15 @@
             const prox = tpls.filter(t => cm().estado(t) === 1).map(t => (t.CampaignName || 'Chefão') + ' (' + (t.OpenTime || '') + ')').join(' · ');
             status(c, entrouEm ? `Chefão encerrado · ${lutas} lutas` : 'Esperando abrir' + (prox ? ': ' + prox : ''));
             if (entrouEm) break;
-            await dorme(5000); continue;
+            // na hora de abrir pergunta de segundo em segundo e entra assim que o servidor avisar; o ranking é por dano
+            const f = faltaChefao(j); if (f > 0 && f <= 90) status(c, `Chefão abre em ${f}s, pronto para entrar`);
+            await espereSe(() => !ativo() || tpls.some(t => cm().estado(t) === 0), chefaoPerto(j, 5) ? 1000 : Math.min(5000, f > 5 ? (f - 4) * 1000 : 5000), 100); continue;
           }
-          if (Date.now() - entrouEm < 20000) { await dorme(2000); continue; }
+          if (Date.now() - entrouEm < 8000) { await dorme(300); continue; }
           status(c, 'Entrando no ' + (aberto.CampaignName || 'chefão'));
           entrouEm = Date.now();
           await cm().entrarPelaJanela(aberto);
-          await esperaCena(j, ['campanha', 'batalha'], 15000);
+          await esperaCena(j, ['campanha', 'batalha'], 12000);
         } catch (e) { status(c, 'Chefão: ' + e.message); await dorme(5000); }
       }
     } finally { try { off(); } catch (_) {} }
@@ -2603,16 +2612,27 @@
       const falta = meta - tem(), livre = () => (j.jogador.populacaoMax | 0) - (j.jogador.populacao | 0), precisa = falta * t.needPopulation;
       const m0 = await importar(c, 'ui/janelas/tropas.js'); if (Math.trunc(m0.custoRecrutarUnidade(j, t)) * falta > (j.jogador.ouro | 0)) throw new Error('sem ouro para recrutar');   // confere antes de dispensar alguém
       if (livre() < precisa) {
-        if (cc(c, 'cicloDispensar') !== true) throw new Error('população cheia: ligue "Dispensar reservas" ou abra espaço no quartel');
-        // só reservas do castelo, nunca o tipo que está no exército nem o que a missão pede; a mais numerosa primeiro, e só o que falta
-        const emUso = new Set([son, ...ex.vagas.filter(v => v.ownPawns > 0).map(v => v.sonType)]);
-        for (const x of [...ex.castelo.values()].filter(x => x.ownPawns > 0 && !emUso.has(x.sonType)).sort((a, b) => b.ownPawns - a.ownPawns)) {
-          const n = Math.min(x.ownPawns | 0, Math.ceil((precisa - livre()) / x.needPopulation)); if (n <= 0) break;
-          const antes = livre(); status(c, `Ciclo: dispensando ${n} ${x.nome || 'soldados'} da reserva`); ex.sendDismissPawn(x.templateId, n);
-          for (let i = 0; i < 30 && livre() <= antes; i++) await dorme(200); if (livre() <= antes) throw new Error('o quartel não dispensou a reserva');
-          if (livre() >= precisa) break;
+        if (cc(c, 'cicloDispensar') !== true) throw new Error('população cheia: ligue "Dispensar tropas" ou abra espaço no quartel');
+        const v0 = ex.vagas[0], noCastelo = async n => { const id = v0.templateId; ex.setOldData(); ex.removeArmyPawnCountByIndex(0, n); ex.addPawnCountById(id, n); ex.sendMovePawnInfo(); await dorme(1500); };
+        // a tropa pedida é a que está equipada: devolve ao castelo só o que a missão precisa, sem recrutar nem dispensar
+        if (v0 && v0.sonType === son && v0.ownPawns >= falta) { status(c, `Ciclo: tirando ${falta} soldados do exército`); await noCastelo(falta); if (tem() < meta) throw new Error('a tropa não voltou para o castelo'); j.rotina.atualizarEstado(); await dorme(600); return; }
+        // só o que faltar, nunca o tipo que a missão pede: primeiro as reservas dos tipos fora do exército, depois a reserva do tipo equipado
+        const noExercito = new Set(ex.vagas.filter(v => v.ownPawns > 0).map(v => v.sonType));
+        const dispensar = async (x, n) => {
+          const antes = livre(); status(c, `Ciclo: dispensando ${n} ${x.nome || 'soldados'}`); ex.sendDismissPawn(x.templateId, n);
+          for (let i = 0; i < 30 && livre() <= antes; i++) await dorme(200); if (livre() <= antes) throw new Error('o quartel não dispensou a tropa');
+        };
+        const quantos = x => Math.min(x.ownPawns | 0, Math.ceil((precisa - livre()) / x.needPopulation));
+        for (const x of [...ex.castelo.values()].filter(x => x.ownPawns > 0 && x.sonType !== son).sort((a, b) => noExercito.has(a.sonType) - noExercito.has(b.sonType) || b.ownPawns - a.ownPawns)) {
+          const n = quantos(x); if (n <= 0) break; await dispensar(x, n); if (livre() >= precisa) break;
         }
-        if (livre() < precisa) throw new Error('não há reserva suficiente para dispensar (só sobrou a tropa que você usa)');
+        // sem reserva nenhuma: tira do exército só o que falta, volta para o castelo (como desmarcar "Batalhar") e dispensa
+        if (livre() < precisa && v0 && v0.ownPawns > 0 && v0.sonType !== son) {
+          const n = quantos(v0), casa = ex.castelo.get(v0.sonType); if (!casa) throw new Error('não achei a tropa equipada no castelo');
+          await noCastelo(n);
+          if (casa.ownPawns > 0) await dispensar(casa, Math.min(n, casa.ownPawns | 0));
+        }
+        if (livre() < precisa) throw new Error('não há tropa suficiente para dispensar');
       }
       status(c, `Ciclo: recrutando ${falta} soldados`); ex.sendRecruitPawn(t.templateId, falta);
       for (let i = 0; i < 40 && tem() < meta; i++) await dorme(250);
@@ -2766,12 +2786,12 @@
   function blocoCiclo() {
     const est = 'width:76px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit';
     const op = (v, t, a) => `<option value="${v}" ${a === v ? 'selected' : ''}>${t}</option>`;
-    return barraConta() + `<div class="card"><h3>O que fazer em cada missão</h3><button class="btn" data-ciclotudo style="width:100%;margin:2px 0 6px">Marcar todas como Fazer</button><small style="color:var(--mut)">liga também as poções de energia e a dispensa de soldados da reserva · gasta ouro, energia e soldados · menos o sacrifício de Einherjar</small>${TIPOS_CICLO.map(([t, nome, sub, sabe, pad]) => { const v = vc('ciclo_' + t) || pad, a = v === 'fazer' && !sabe ? 'parar' : v;
+    return barraConta() + `<div class="card"><h3>O que fazer em cada missão</h3><button class="btn" data-ciclotudo style="width:100%;margin:2px 0 6px">Marcar todas como Fazer</button><small style="color:var(--mut)">liga também as poções de energia e a dispensa de soldados · gasta ouro, energia e soldados · menos o sacrifício de Einherjar</small>${TIPOS_CICLO.map(([t, nome, sub, sabe, pad]) => { const v = vc('ciclo_' + t) || pad, a = v === 'fazer' && !sabe ? 'parar' : v;
       return `<div class="campo"><div>${nome}${marca('ciclo_' + t)}<br><small style="color:var(--mut)">${sub}</small></div><select data-c="ciclo_${t}">${sabe ? op('fazer', 'Fazer', a) : ''}${op('pagar', 'Pular (10 ◆)', a)}${op('parar', 'Parar e avisar', a)}</select></div>`; }).join('')}</div>
       ${blocoEquipCiclo()}<div class="card"><h3>Limites</h3><div class="campo"><div>Quantas missões${marca('cicloVezes')}<br><small style="color:var(--mut)">0 = até completar as 200 da semana</small></div><input data-c="cicloVezes" type="number" min="0" max="200" value="${Math.min(200, Math.max(0, +vc('cicloVezes') || 0))}" style="${est}"></div>
       <div class="campo"><div>Máximo de diamantes por dia${marca('cicloPagarMax')}<br><small style="color:var(--mut)">só vinculado, 10 por missão pulada · não usa diamante comum${!(+vc('cicloPagarMax') > 0) && [...TIPOS_CICLO.map(x => 'ciclo_' + x[0]), 'cicloSeFalhar'].some(k => vc(k) === 'pagar') ? ' · <b style="color:#f6c75e">com 0 ele não pula nenhuma</b>' : ''}</small></div><input data-c="cicloPagarMax" type="number" min="0" step="10" value="${Math.max(0, +vc('cicloPagarMax') || 0)}" style="${est}"></div>
       <div class="campo"><div>Se não conseguir fazer uma${marca('cicloSeFalhar')}<br><small style="color:var(--mut)">ex.: sem energia ou sem o item</small></div><select data-c="cicloSeFalhar">${op('parar', 'Parar e avisar', vc('cicloSeFalhar'))}${op('pagar', 'Pular (10 ◆)', vc('cicloSeFalhar'))}</select></div>
-      ${sw('cicloPocao', 'Usar poção de energia da mochila', 'quando faltar energia para os monstros da campanha · até 600 por dia')}${sw('cicloDispensar', 'Dispensar reservas para tributar tropas', 'só com a população cheia · dispensa da maior reserva do castelo o que faltar, nunca o tipo que está no seu exército · não tem volta')}${sw('cicloNasDiarias', 'Usar estas escolhas nas Diárias', 'desligado, as Diárias continuam pulando 5 missões com diamante vinculado')}</div>`;
+      ${sw('cicloPocao', 'Usar poção de energia da mochila', 'quando faltar energia para os monstros da campanha · até 600 por dia')}${sw('cicloDispensar', 'Dispensar tropas para tributar', 'só com a população cheia · dispensa só o que faltar: primeiro as reservas, por último a tropa equipada · não tem volta')}${sw('cicloNasDiarias', 'Usar estas escolhas nas Diárias', 'desligado, as Diárias continuam pulando 5 missões com diamante vinculado')}</div>`;
   }
 
   // Reino do Céu e guilda: Arena dos Einherjars, Expedição de Einherjar, Caminho do Céu e Reino dos Mimos.
@@ -3730,7 +3750,7 @@
   }
   const EVENTOS_AGENDA = [
     { id: 'eremiterio', nome: 'Eremitério da Guilda', modo: 'eremiterio', sub: 'entra quando o líder da guilda abrir, sobe em uma casa e joga o tabuleiro da memória', aberto: j => temGuilda(j) && eremAberto(j), dentro: j => noEremiterio(j) },
-    { id: 'chefao', nome: 'Chefão Global', modo: 'chefao', sub: 'entra na hora em que abre e volta ao castelo quando fecha', aberto: j => !!(j.chefeMundial && j.chefeMundial.aberto()), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
+    { id: 'chefao', nome: 'Chefão Global', modo: 'chefao', imediato: true, sub: 'se prepara 1 minuto antes, entra assim que abre e volta ao castelo quando fecha', aberto: j => !!(j.chefeMundial && (j.jogador.nivel | 0) >= 20 && (j.chefeMundial.aberto() || chefaoPerto(j))), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
     { id: 'campo', nome: 'Campo de Batalha', modo: 'campo', sub: 'nas horas em que abre, só enquanto houver rodadas com ganhos', aberto: j => janelaCampo(j).aberto && (j.jogador.warFieldCount | 0) > 0, dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
     { id: 'ilha', nome: 'Proteção da Ilha', modo: 'ilhaEvento', sub: '1h, 4h, 7h, 10h, 13h, 16h, 19h e 22h, até completar os prêmios do dia', aberto: j => (j.jogador.nivel | 0) >= 50 && defesaVale(j, j.__lrDefesa), dentro: j => cena(j) === 'batalha' || (cena(j) === 'campanha' && (j.cena.mapaId | 0) > 20000 && (j.cena.mapaId | 0) < 20005) },
     { id: 'arena', nome: 'Arena', modo: 'pvp', sub: '6h às 8h, 11h às 13h, 19h às 21h e 23h à 1h', aberto: j => dentroDaJanela(j, 'MatchTime', '06:00,08:00|11:00,13:00|19:00,21:00|23:00,01:00', 2), dentro: j => cena(j) === 'batalha' },
@@ -3755,11 +3775,11 @@
     porConta.set(c.id, { modo: ev.modo, token, agenda: ev.id, preparando: true }); const meu = () => { const r = porConta.get(c.id); return !!r && r.token === token; };
     if (antiga && !antiga.agenda) agenda.retomar.set(c.id, antiga.modo);
     estado.placar.delete(c.id); placar(c).modo = ev.modo; atualizarModo();
-    toast(`${c.nome}: ${ev.nome} — entrando em 15 segundos. Para cancelar, clique em Parar.`);
+    toast(ev.imediato ? `${c.nome}: ${ev.nome} — indo se preparar para entrar assim que abrir. Para cancelar, clique em Parar.` : `${c.nome}: ${ev.nome} — entrando em 15 segundos. Para cancelar, clique em Parar.`);
     let livre = !antiga || !antiga.fim; if (antiga && antiga.fim) antiga.fim.then(() => { livre = true; });
-    for (let t = 15; t > 0 && meu(); t--) { status(c, `${ev.nome}: entrando em ${t}s`); await dorme(1000); }
+    for (let t = ev.imediato ? 0 : 15; t > 0 && meu(); t--) { status(c, `${ev.nome}: entrando em ${t}s`); await dorme(1000); }
     // deixa a automação anterior e a luta atual terminarem antes de sair do lugar
-    for (const t0 = Date.now(); meu() && Date.now() - t0 < 300000 && (cena(j) === 'batalha' || (!livre && Date.now() - t0 < 120000)); await dorme(500)) status(c, `${ev.nome}: esperando terminar o que estava fazendo`);
+    for (const t0 = Date.now(); meu() && Date.now() - t0 < 300000 && (cena(j) === 'batalha' || (!livre && Date.now() - t0 < (ev.imediato ? 30000 : 120000))); await dorme(500)) status(c, `${ev.nome}: esperando terminar o que estava fazendo`);
     if (!meu()) return;
     for (let n = 0; n < 3 && meu() && cena(j) !== 'castelo'; n++) { await irCastelo(j); await esperaCena(j, 'castelo', 12000); }
     if (!meu()) return;
@@ -3779,7 +3799,7 @@
         // o jogo só atualiza o estado do chefão quando alguém pergunta
         if (Date.now() - (agenda.pedido.get(c.id) || 0) > 45000 && marcados.some(e => e.id === 'chefao')) {
           agenda.pedido.set(c.id, Date.now());
-          try { if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
+          try { await j.chefeMundial.templates(); if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
         }
         if (j.eremiterio && marcados.some(e => e.id === 'eremiterio') && Date.now() - (agenda.pedido.get(c.id + 'e') || 0) > 60000) { agenda.pedido.set(c.id + 'e', Date.now()); try { if (temGuilda(j) && !noEremiterio(j)) j.eremiterio.enviar({ acao: 'ver' }); } catch (_) {} }
         if (!j.__lrDefesa && marcados.some(e => e.id === 'ilha')) try { j.__lrDefesa = (await importar(c, 'eventos_mapa/fadas.js')).defesa; } catch (_) {}
@@ -3818,7 +3838,7 @@
       const on = EVENTOS_AGENDA.filter(e => cc(id, 'ag_' + e.id) === true); const ab = on.filter(e => { try { return e.aberto(j); } catch (_) { return false; } });
       agora.push(`<p style="margin:6px 0 0"><b>${esc(j.jogador.apelido || '#' + id)}</b><br><small style="color:var(--mut)">${on.length ? (ab.length ? 'aberto agora: ' + ab.map(e => esc(e.nome) + (agenda.feito.has(id + '|' + e.id) ? ' (já atendido)' : '')).join(', ') : 'esperando o próximo horário') : 'nada marcado'}</small></p>`);
     }
-    return `<div class="card"><h3>Entrar sozinho nos eventos</h3><p>Deixe o launcher aberto com a conta logada. Quando um evento marcado abrir, o painel avisa 15 segundos antes e entra.</p>${l.length ? agora.join('') : ''}</div>`
+    return `<div class="card"><h3>Entrar sozinho nos eventos</h3><p>Deixe o launcher aberto com a conta logada. Quando um evento marcado abrir, o painel avisa 15 segundos antes e entra. No Chefão Global ele se prepara 1 minuto antes, para entrar assim que abrir.</p>${l.length ? agora.join('') : ''}</div>`
       + barraConta() + `<div class="card"><h3>Eventos</h3>${EVENTOS_AGENDA.map(e => sw('ag_' + e.id, e.nome, e.sub)).join('')}</div>
       <div class="card"><h3>Se a conta estiver ocupada</h3>${sw('agInterromper', 'Interromper e voltar depois', 'espera a luta atual acabar, faz o evento e retoma a automação que estava rodando. Desligado: só entra se a conta estiver livre')}
       <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Eremitério, Chefão, Campo de Batalha, Proteção da Ilha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
