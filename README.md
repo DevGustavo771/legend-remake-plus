@@ -22,7 +22,6 @@
 | **Diárias** | Bar da Fantasia, Arredores (exploração + monstros do dia), Campanha, missões de recompensa e de ciclo, Labirinto, Abismo, guilda (bênção e contribuição opcional), campanha da guilda, **Multiplayer** (1 mapa completo), Caminho da Glória, 1 julgamento nos planos, fazenda e Chefão Global. Faz só o que estiver disponível e mostra um resumo por conta. |
 | **Missões de ciclo** | Faz as 200 da semana: ilha, coletas, cartas, Mata-Rato, QTE, tributos, fortalecer e gema. Em cada tipo você escolhe fazer, pular (10 diamantes vinculados) ou parar. |
 | **Ilha dos Einherjars** | Coleta os monstros do piso escolhido para juntar essências e faz a **Proteção da Ilha** (médios, avançados e líder), entrando sozinho quando abre, se você ligar. |
-| **Eremitério da Guilda** | Entra quando o líder abre e joga o tabuleiro da memória. Desligado por padrão, em Eventos por horário. |
 | **Arena e Coliseu** | Cria a sala, entra na fila, luta e repete. Abertura configurável (ex.: runa **Z** e depois habilidade **4**) antes de ligar o Auto. |
 | **Histórico de PvP** | Adversários (nome, nível, classe), resultado e taxa de vitória do dia e dos últimos 7 dias por conta. |
 | **Bot de Planos** | Escolha o tipo: **atual, baixo, médio ou grande**. Garante a mina do 1º piso (Elite opcional), pega as chaves de ouro no transmissor secundário (2 no grande), sobe pelos pisos e, em cada sala do olho, **coleta todos os baús** antes de ocupar a mina. |
