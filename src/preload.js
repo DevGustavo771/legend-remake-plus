@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('lrApp', {
   definirVisual: (chave, valor) => ipcRenderer.invoke('lr:definirVisual', chave, valor),
   registrarStatus: (agora, linhas) => ipcRenderer.send('lr:status', agora, linhas),
   abrirPastaStatus: () => ipcRenderer.invoke('lr:abrirPastaStatus'),
+  abas: json => ipcRenderer.send('lr:abas', json),
+  irPara: (origem, acao, i) => ipcRenderer.send('lr:irPara', origem, acao, i),
 });
 
 // Injeta o painel no mundo da página quando a moldura do launcher oficial estiver pronta

@@ -4550,4 +4550,89 @@
 
   window.__painelLR = { iniciar, parar, castelo, contas, estado, abrir, mostrar: () => abrir(secao) };
   renderizar();
+
+  // ---------- abas dos dois servidores na mesma barra ----------
+  // Cada servidor continua na sua página (o launcher guarda uma por cima da outra). Aqui a barra mostra as contas de todos, com S1/S2 ao lado do nome.
+  // APP.abas(json) conta ao launcher as abas desta página; ele devolve as dos outros servidores em __lrAbas e repassa os cliques em __lrAbaAcao.
+  if (APP && APP.abas) (async () => {
+    let barra; while (!(barra = document.getElementById('lr-barra')) || !barra.querySelector('[data-b="inicio"]')) await dorme(200);   // o site monta a barra um pouco depois
+    const est = document.createElement('style'); est.textContent = `
+      #lr-abas{position:fixed;top:0;height:43px;z-index:60;display:flex;align-items:center;gap:4px;padding:0 2px;background:#0a0b0b;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;font:13px 'Segoe UI',system-ui,Roboto,Arial,sans-serif;user-select:none}
+      #lr-abas::-webkit-scrollbar{display:none}
+      #lr-abas .ab{position:relative;display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:7px;color:#a3a3a3;cursor:pointer;flex:0 1 auto;min-width:88px;max-width:230px;box-sizing:border-box;border:1px solid transparent}
+      #lr-abas .ab:hover{background:rgba(255,255,255,.06)}
+      #lr-abas .ab.on{background:#1a1b1d;border-color:#333;color:#fff;font-weight:600;min-width:112px}
+      #lr-abas .ab.on::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:#e11d2a}
+      #lr-abas .pt{width:7px;height:7px;border-radius:50%;flex:none}
+      #lr-abas .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+      #lr-abas .sv{flex:none;font-size:10px;font-weight:700;line-height:15px;padding:0 5px;border-radius:4px;background:rgba(246,199,94,.16);color:#f6c75e}
+      #lr-abas .sv.s2{background:rgba(94,176,246,.18);color:#7cc8ff}
+      #lr-abas .fx,#lr-abas .ms{flex:none;display:grid;place-items:center;border-radius:5px;color:#9a9a9a;cursor:pointer}
+      #lr-abas .fx{width:18px;height:18px;margin-right:-3px}#lr-abas .ms{width:30px;height:30px}
+      #lr-abas .fx:hover,#lr-abas .ms:hover{background:rgba(255,255,255,.12);color:#fff}`;
+    document.head.appendChild(est);
+    const cx = document.createElement('div'); cx.id = 'lr-abas'; document.body.appendChild(cx);
+    const numero = h => +((/^s(\d+)\./.exec(h) || [])[1] || 1), MEU = numero(location.hostname);
+    let outras = [], ultima = '', desenho = '', naFrente = true;
+    // o nome vem do desenho do site, que escreve letra por letra (e perde os espaços); a conta salva tem o nome certo
+    const semEspaco = t => String(t || '').replace(/\s+/g, '');
+    function nomes() { try { return (JSON.parse(localStorage.getItem('lr_launcher') || '{}').accounts || []).flatMap(c => [c.charName, c.user]).filter(Boolean); } catch (_) { return []; } }
+    function minhas() {
+      const lista = nomes();
+      return [...barra.querySelectorAll('[data-t]')].map(e => {
+        const p = e.querySelector('.ponto'), txt = [...e.children].filter(c => !/^(ponto|sub|x|mudo)\b/.test(c.className)).map(c => c.textContent).join('').trim();
+        const inteiro = lista.find(n => semEspaco(n) === semEspaco(txt)) || (/…$/.test(txt) && lista.filter(n => semEspaco(n).startsWith(semEspaco(txt).slice(0, -1))).length === 1 && lista.find(n => semEspaco(n).startsWith(semEspaco(txt).slice(0, -1)))) || txt;
+        return { i: +e.dataset.t, nome: inteiro === 'Novaconta' ? 'Nova conta' : inteiro, on: e.classList.contains('on'), cor: p ? p.style.background : '#777' };
+      });
+    }
+    function age(acao, i) {
+      const pega = sel => barra.querySelector(sel);
+      if (acao === 'mais') { const b = pega('[data-b="mais"]'); if (b) b.click(); else toast('Este servidor já está com o máximo de contas abertas.'); return; }
+      const t = pega(`[data-t="${i | 0}"]`); if (!t) return;
+      if (acao === 'fechar') { t.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 })); return; }
+      if (acao === 'menu') { t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return; }
+      t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      const n = pega(`[data-t="${i | 0}"]`); if (n) n.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+    }
+    function desenhar() {
+      const eu = minhas(), j = JSON.stringify(eu); if (j !== ultima) { ultima = j; APP.abas(j); }
+      // espaço livre: depois da casinha até o primeiro botão da direita (no celular passa por cima do ping quando falta lugar)
+      const caixa = q => { const e = barra.querySelector(q); return e ? e.getBoundingClientRect() : null; };
+      const casa = caixa('[data-b="inicio"]'); if (!casa) { cx.style.display = 'none'; return; }
+      const todas = [...eu.map(a => ({ ...a, sv: MEU })), ...outras.map(a => ({ ...a, on: false }))].sort((a, b) => a.sv - b.sv || a.i - b.i);
+      let fim = innerWidth - 8; const falta = todas.length * 118 + 44;
+      const aperta = casa.right + falta > ((caixa('[data-b="contagem"]') || caixa('[data-b="status"]') || {}).left || fim);
+      for (const e of barra.querySelectorAll('[data-b]')) { const k = e.dataset.b; if (['lado', 'inicio', 'mais'].includes(k) || aperta && (k === 'status' || k === 'contagem')) continue; fim = Math.min(fim, e.getBoundingClientRect().left); }
+      cx.style.display = 'flex'; cx.style.left = casa.right + 4 + 'px'; cx.style.width = Math.max(60, fim - casa.right - 12) + 'px';
+      if (!aperta) cx.style.width = Math.min(parseFloat(cx.style.width), todas.length * 234 + 40) + 'px';
+      const d = JSON.stringify(todas); if (d === desenho) return; desenho = d;
+      cx.textContent = '';
+      const cria = (cls, txt) => { const e = document.createElement('div'); e.className = cls; if (txt) e.textContent = txt; return e; };
+      for (const a of todas) {
+        const e = cria('ab' + (a.on ? ' on' : '')), pt = cria('pt'); pt.style.background = a.cor; e.title = `${a.nome} · Servidor ${a.sv}`;
+        const sv = cria('sv' + (a.sv === 2 ? ' s2' : ''), 'S' + a.sv), fx = cria('fx', '×'); fx.dataset.fx = 1; fx.title = 'Fechar o jogo';
+        e.append(pt, cria('nm', a.nome), sv); if (a.on) e.append(fx);
+        const vai = ac => a.sv === MEU ? age(ac, a.i) : APP.irPara(a.origem, ac, a.i);
+        e.onclick = v => vai(v.target.dataset.fx ? 'fechar' : 'abrir');
+        e.onauxclick = v => { if (v.button === 1) vai('fechar'); };
+        e.oncontextmenu = v => { v.preventDefault(); if (a.sv === MEU) vai('menu'); };
+        cx.append(e);
+      }
+      const m = cria('ms', '+'); m.style.fontSize = '20px'; m.title = 'Entrar com outra conta (S1 ou S2)'; m.onclick = () => age('mais'); cx.append(m);
+      const on = cx.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+    window.__lrAbas = l => { outras = (Array.isArray(l) ? l : []).flatMap(o => (o.abas || []).map(a => ({ i: a.i | 0, nome: String(a.nome || ''), cor: /^[#\w(),.\s%-]{1,40}$/.test(a.cor) ? a.cor : '#777', origem: String(o.origem), sv: numero(new URL(o.origem).hostname) }))); desenhar(); };
+    window.__lrContas = () => minhas().filter(a => a.nome !== 'Nova conta').length || document.querySelectorAll('iframe').length;   // contas abertas aqui, mesmo desconectadas
+    window.__lrAbaAcao = (ac, i) => { if (['abrir', 'fechar', 'menu', 'mais'].includes(ac)) age(ac, i); };
+    // página por baixo da outra: o jogo segue rodando, com menos quadros. Na volta, a conta da frente retoma o normal
+    window.__lrFrente = sim => {
+      naFrente = !!sim;
+      for (const f of document.querySelectorAll('iframe')) { const dona = f.closest('.lr-aba'); if (f.contentWindow && (!sim || dona && !dona.hidden)) frente(f.contentWindow, sim); }
+      // saiu daqui pela tela de login de uma conta nova: essa aba vazia não precisa ficar
+      if (!sim) { const v = [...document.querySelectorAll('.lr-aba')].find(a => !a.hidden); const on = barra.querySelector('[data-t].on'); if (v && on && !v.querySelector('iframe') && /^Nova\s*conta$/.test(minhas().find(a => a.on)?.nome || '')) age('fechar', +on.dataset.t); }
+    };
+    new MutationObserver(desenhar).observe(barra, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    addEventListener('resize', () => { desenho = ''; setTimeout(desenhar, 50); });
+    desenhar();
+  })();
 })();

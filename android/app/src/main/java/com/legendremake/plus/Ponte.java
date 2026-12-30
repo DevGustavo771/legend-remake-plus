@@ -19,5 +19,7 @@ public class Ponte {
         a.runOnUiThread(() -> a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))));
         return true;
     }
+    @JavascriptInterface public void abas(String json) { a.runOnUiThread(() -> a.receberAbas(web, json)); }
+    @JavascriptInterface public void irPara(String origem, String acao, int i) { a.runOnUiThread(() -> a.irPara(String.valueOf(origem), String.valueOf(acao), i)); }
     @JavascriptInterface public void modoBolsa(boolean on) { a.runOnUiThread(() -> a.modoBolsa(on)); }
 }

@@ -20,6 +20,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -64,15 +66,45 @@ public class MainActivity extends Activity {
     /** O outro servidor abre por cima e as contas do primeiro continuam rodando por baixo. Sem conta aberta, usa a mesma página. */
     void trocarServidor(WebView de, String url) {
         String alvo = servidorDe(url);
-        if (webs.containsKey(alvo)) { mostrar(webs.get(alvo)); return; }
-        de.evaluateJavascript("document.querySelectorAll('iframe').length", n -> {
-            if (webs.containsKey(alvo)) { mostrar(webs.get(alvo)); return; }
+        if (webs.containsKey(alvo)) { maisUma(webs.get(alvo)); return; }
+        de.evaluateJavascript("window.__lrContas?__lrContas():document.querySelectorAll('iframe').length", n -> {
+            if (webs.containsKey(alvo)) { maisUma(webs.get(alvo)); return; }
             String pagina = alvo + "/h5/?moldura=1";
-            if ("0".equals(n)) { webs.remove(servidorDaWeb(de)); webs.put(alvo, de); de.loadUrl(pagina); }
+            if ("0".equals(n)) { abas.remove(servidorDaWeb(de)); webs.remove(servidorDaWeb(de)); webs.put(alvo, de); de.loadUrl(pagina); }
             else { WebView nova = criarWeb(pagina); mostrar(nova); }
         });
     }
-    void mostrar(WebView w) { web = w; w.bringToFront(); if (bolsa != null) bolsa.bringToFront(); w.requestFocus(); }
+    void maisUma(WebView w) { mostrar(w); w.evaluateJavascript("window.__lrAbaAcao&&__lrAbaAcao('mais',0)", null); }
+
+    // ---------- contas dos dois servidores na mesma barra de abas (quem desenha é o painel) ----------
+    final Map<String, JSONArray> abas = new LinkedHashMap<>();
+    void receberAbas(WebView de, String json) {
+        try { abas.put(servidorDaWeb(de), new JSONArray(json)); } catch (Exception e) { return; }
+        avisarAbas();
+    }
+    void avisarAbas() {
+        for (Map.Entry<String, WebView> e : webs.entrySet()) {
+            JSONArray l = new JSONArray();
+            try {
+                for (Map.Entry<String, JSONArray> o : abas.entrySet())
+                    if (!o.getKey().equals(e.getKey())) l.put(new JSONObject().put("origem", o.getKey()).put("abas", o.getValue()));
+            } catch (Exception ignored) {}
+            e.getValue().evaluateJavascript("window.__lrAbas&&__lrAbas(" + l + ")", null);
+        }
+    }
+    void irPara(String origem, String acao, int i) {
+        WebView w = webs.get(origem);
+        if (w == null || !(acao.equals("abrir") || acao.equals("fechar"))) return;
+        if (acao.equals("abrir")) mostrar(w);
+        w.evaluateJavascript("window.__lrAbaAcao&&__lrAbaAcao('" + acao + "'," + i + ")", null);
+    }
+
+    void mostrar(WebView w) {
+        if (web != null && web != w) {
+            web.evaluateJavascript("window.__lrFrente&&__lrFrente(false)", null);
+            w.evaluateJavascript("window.__lrFrente&&__lrFrente(true)", null);
+        }
+        web = w; w.bringToFront(); if (bolsa != null) bolsa.bringToFront(); w.requestFocus(); }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     WebView criarWeb(String site) {
@@ -121,6 +153,7 @@ public class MainActivity extends Activity {
             + "recarregar:function(){return Promise.resolve(A.recarregar())},"
             + "temas:function(){return {}},salvarTema:function(){return Promise.resolve(false)},removerTema:function(){return Promise.resolve(false)},abrirPastaTemas:function(){return Promise.resolve(false)},"
             + "registrarStatus:function(){},abrirPastaStatus:function(){return Promise.resolve(false)},"
+            + "abas:function(j){A.abas(j)},irPara:function(o,a,i){A.irPara(o,a,i|0)},"
             + "modoBolsa:function(on){A.modoBolsa(!!on)}};"
             + "setTimeout(function(){try{(0,eval)(A.painel())}catch(e){console.error('[Legend Remake Plus] painel',e)}},300);})();";
         web.evaluateJavascript(js, null);
