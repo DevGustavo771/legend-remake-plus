@@ -1,9 +1,9 @@
 {
   "painel": {
-    "versao": "1.18.36",
+    "versao": "1.18.37",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "762a78e2fb6432369b617b3defc4bda313c96fac5c7b2c6f1def6bb00e852b59",
+    "sha256": "590fb76b6c54ed4eb4c37f2cb2b1fa3c0538059cc75e80dcb73ff1cbced43f5f",
     "novidades": ""
   },
   "launcher": {

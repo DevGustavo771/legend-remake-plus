@@ -138,9 +138,19 @@
       return null;
     }
 
+    // importa um módulo do jogo por um script da própria página da conta: no app do Android o navegador recusa o import() vindo do painel
+    function importa(w, url) {
+      const abs = new URL(url, w.location.origin).href;
+      try {
+        if (!w.__lrImporta) { const e = w.document.createElement('script'); e.textContent = 'window.__lrImporta=function(u){return import(u)}'; (w.document.head || w.document.documentElement).appendChild(e); e.remove(); }
+      } catch (_) {}
+      const p = w.__lrImporta ? w.__lrImporta(abs) : w.eval(`import('${abs}')`);
+      let t; return Promise.race([p, new Promise((_, nao) => { t = setTimeout(() => nao(new Error('o jogo não respondeu')), 30000); })]).finally(() => clearTimeout(t));
+    }
+
     async function lrMod(w, caminho, seco) {
       const cedo = caminho === 'app/jogo_atual.js', v = cedo ? versaoObj(w) : await versao(w);
-      if (!cedo && !v.empacotado) return w.eval(`import('${v.base}${caminho}')`);
+      if (!cedo && !v.empacotado) return importa(w, v.base + caminho);
       const ch = caminho;
       if (!v.mods[ch]) v.mods[ch] = (async () => {
         const orig = exportsOriginais(await texto(v.base + caminho));
@@ -166,12 +176,12 @@
       v.mods[ch].catch(() => { delete v.mods[ch]; });
       const info = await v.mods[ch];
       if (seco) return info;
-      if (info.solto) return w.eval(`import('${v.base}${caminho}')`);
+      if (info.solto) return importa(w, v.base + caminho);
       // o mapeamento vale para a versão inteira; o módulo é de CADA aba (cada uma tem o seu jogo)
       let porJanela = v.janelas.get(w); if (!porJanela) { porJanela = {}; v.janelas.set(w, porJanela); }
       if (!porJanela[caminho]) {
         porJanela[caminho] = (async () => {
-          const mod = await w.eval(`import('${v.base}c/${info.chunk}')`);
+          const mod = await importa(w, v.base + 'c/' + info.chunk);
           const obj = {};
           for (const [n, al] of Object.entries(info.mapa)) Object.defineProperty(obj, n, { enumerable: true, get: () => mod[al] });
           Object.defineProperty(obj, '__lr', { value: { chunk: info.chunk, falta: info.falta } });
@@ -205,7 +215,7 @@
   function jogoSync(f) {
     const w = f.contentWindow;
     if (!w || !w.__baseJs) return null;
-    if (!f.__jogoMod || f.__jogoWin !== w || f.__jogoDoc !== w.document) { if (!f.__reconectando) { f.__reconectando = 1; pegarJogo(f).catch(() => {}).finally(() => { f.__reconectando = 0; }); } return null; }
+    if (!f.__jogoMod || f.__jogoWin !== w || f.__jogoDoc !== w.document) { if (!f.__reconectando) { f.__reconectando = 1; pegarJogo(f).then(() => { f.__lrErro = null; }, e => { f.__lrErro = String(e && e.message || e).slice(0, 160); }).finally(() => { f.__reconectando = 0; }); } return null; }
     try { return f.__jogoMod.jogoAtual(); } catch (_) { return null; }
   }
 
@@ -4334,7 +4344,7 @@
   function esperaConta(f) {
     try {
       const w = f.contentWindow; if (!w || !w.__baseJs) return 'A aba ainda está abrindo o jogo.';
-      if (!f.__jogoMod) { const a = window.__lrModAndamento(w); return a && a.erro && !a.lidos ? 'Sem conseguir ler o jogo, tentando de novo. Confira a internet.' : `Preparando o painel${a && a.total ? ` (${a.lidos} de ${a.total})` : ''}. Só demora na primeira vez.`; }
+      if (!f.__jogoMod) { const a = window.__lrModAndamento(w); if (f.__lrErro && a && a.completo) return 'O painel não conseguiu entrar no jogo, tentando de novo. Erro: ' + esc(f.__lrErro); return a && a.erro && !a.lidos ? 'Sem conseguir ler o jogo, tentando de novo. Confira a internet.' : `Preparando o painel${a && a.total ? ` (${a.lidos} de ${a.total})` : ''}. Só demora na primeira vez.`; }
     } catch (_) { return 'O painel não conseguiu ler esta aba.'; }
     return 'Esperando a conta entrar no jogo.';
   }
