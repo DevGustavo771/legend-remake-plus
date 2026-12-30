@@ -8,7 +8,10 @@ const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 
 const SITE = 'https://servidor.legendremake.com/h5/';
-const HOST = 'servidor.legendremake.com';
+// O jogo tem mais de um servidor (S1, S2…), cada um no seu endereço, todos em *.legendremake.com. Devolve a origem do servidor ou '' se não for um.
+function servidorDe(url) {
+  try { const u = new URL(url); return u.protocol === 'https:' && u.hostname.endsWith('.legendremake.com') && /^\/h5(\/|$)/.test(u.pathname) ? u.origin : ''; } catch (_) { return ''; }
+}
 
 // ---------- desempenho: contas em segundo plano continuam rodando ----------
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -31,10 +34,23 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'lrtema', privileges: { standard
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let janela;
-function criarJanela() {
-  const pos = lerJson(arqJanela(), { width: 1400, height: 860 });
-  janela = new BrowserWindow({
+// Uma janela por servidor: as contas do S1 e do S2 ficam abertas ao mesmo tempo, cada uma com o seu painel.
+const janelas = new Set();
+const ultima = () => { const f = BrowserWindow.getFocusedWindow(); return f && janelas.has(f) ? f : [...janelas].pop(); };
+function mostrar(j) { if (j.isMinimized()) j.restore(); j.show(); j.focus(); }
+// clique em outro servidor: o site trocaria a página inteira e derrubaria as contas abertas
+async function trocarServidor(janela, url) {
+  const alvo = servidorDe(url), aberta = () => [...janelas].find(j => j !== janela && j.servidor === alvo);
+  if (aberta()) return mostrar(aberta());
+  let contas = 1; try { contas = await janela.webContents.executeJavaScript("document.querySelectorAll('iframe').length"); } catch (_) {}
+  if (janela.isDestroyed()) return;
+  if (aberta()) return mostrar(aberta());   // dois cliques seguidos
+  if (contas) criarJanela(url, janela); else { janela.servidor = alvo; janela.loadURL(url); }   // sem conta aberta, usa a mesma janela
+}
+function criarJanela(url = SITE, perto = null) {
+  const pos = { width: 1400, height: 860, ...lerJson(arqJanela(), {}) };
+  if (perto) { const b = perto.getNormalBounds(); Object.assign(pos, { x: b.x + 40, y: b.y + 40, width: b.width, height: b.height, max: false }); }
+  const janela = new BrowserWindow({
     ...pos, minWidth: 1024, minHeight: 640,
     title: 'Legend Remake Plus', backgroundColor: '#0b0b0d', show: false,
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
@@ -45,21 +61,35 @@ function criarJanela() {
       backgroundThrottling: false, spellcheck: false,
     },
   });
+  janela.servidor = servidorDe(url); janelas.add(janela);
+  janela.on('closed', () => janelas.delete(janela));
   Menu.setApplicationMenu(null);
   janela.once('ready-to-show', () => { if (pos.max) janela.maximize(); janela.show(); });
+  janela.webContents.on('did-fail-load', (e, cod, d, u, principal) => { if (principal && !janela.isVisible()) janela.show(); });   // sem internet a janela também aparece
   janela.on('close', () => {
     try { fs.writeFileSync(arqJanela(), JSON.stringify({ ...janela.getNormalBounds(), max: janela.isMaximized() })); } catch (_) {}
   });
   // links externos (Discord, recarga, site) abrem no navegador do sistema
-  janela.webContents.setWindowOpenHandler(({ url }) => { if (!url.includes(HOST)) { shell.openExternal(url); return { action: 'deny' }; } return { action: 'allow' }; });
-  janela.webContents.on('page-title-updated', (e, t) => { e.preventDefault(); janela.setTitle('Legend Remake Plus · ' + t.replace(/^Legend Remake\s*·?\s*/, '')); });
+  janela.webContents.setWindowOpenHandler(({ url }) => {
+    const s = servidorDe(url);
+    if (s && s === janela.servidor) return { action: 'allow' };
+    if (s) trocarServidor(janela, url); else if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  janela.webContents.on('did-navigate', (e, u) => { janela.servidor = servidorDe(u) || janela.servidor; });
+  janela.webContents.on('will-navigate', e => {
+    const s = servidorDe(e.url); if (!e.isMainFrame || !s || s === janela.servidor) return;
+    e.preventDefault(); trocarServidor(janela, e.url);
+  });
+  janela.webContents.on('page-title-updated', (e, t) => { e.preventDefault(); const n = /^https:\/\/s(\d+)\./.exec(janela.servidor); janela.setTitle('Legend Remake Plus · S' + (n ? n[1] : 1) + ' · ' + t.replace(/^Legend Remake\s*·?\s*/, '')); });
   janela.webContents.on('before-input-event', (e, inp) => {
     if (inp.type !== 'keyDown') return;
     if (inp.key === 'F11') { janela.setFullScreen(!janela.isFullScreen()); e.preventDefault(); }
     if (inp.key === 'F12') { janela.webContents.toggleDevTools(); e.preventDefault(); }
     if (inp.key === 'F5' || (inp.control && inp.key.toLowerCase() === 'r')) { janela.webContents.reload(); e.preventDefault(); }
   });
-  janela.loadURL(SITE);
+  janela.loadURL(url);
+  return janela;
 }
 
 function configurarTemas(ses) {
@@ -79,7 +109,7 @@ function configurarTemas(ses) {
     }));
   });
   // troca a imagem do jogo pela do tema (o caminho é comparado sem o ?v=...)
-  ses.webRequest.onBeforeRequest({ urls: [`https://${HOST}/h5/*`] }, (det, cb) => {
+  ses.webRequest.onBeforeRequest({ urls: ['https://*.legendremake.com/*'] }, (det, cb) => {
     const u = new URL(det.url);
     const previa = u.searchParams.has('lrprev');   // miniaturas do painel nunca são trocadas
     // castelo e batalhas agora são trocados ao vivo pelo painel (direto na textura do jogo)
@@ -128,10 +158,11 @@ function acharPastaStatus() {
 }
 ipcMain.on('lr:status', (e, agora, linhas) => {
   try {
+    const n = /^https:\/\/s(\d+)\./.exec(servidorDe(e.sender.getURL())), suf = n ? '-S' + n[1] : '';   // cada servidor com o seu arquivo
     if (!pastaStatus) pastaStatus = acharPastaStatus();
     if (!pastaStatus) return;
-    fs.writeFileSync(path.join(pastaStatus, 'status-ao-vivo.txt'), String(agora || '') + '\nPasta: ' + pastaStatus + '\n');
-    if (linhas) fs.appendFileSync(path.join(pastaStatus, 'log-' + new Date().toISOString().slice(0, 10) + '.txt'), String(linhas));
+    fs.writeFileSync(path.join(pastaStatus, 'status-ao-vivo' + suf + '.txt'), String(agora || '') + '\nPasta: ' + pastaStatus + '\n');
+    if (linhas) fs.appendFileSync(path.join(pastaStatus, 'log-' + new Date().toISOString().slice(0, 10) + suf + '.txt'), String(linhas));
   } catch (_) { pastaStatus = null; }
 });
 ipcMain.handle('lr:abrirPastaStatus', () => { if (!pastaStatus) pastaStatus = acharPastaStatus(); return pastaStatus ? shell.openPath(pastaStatus) : 'sem pasta'; });
@@ -220,12 +251,12 @@ ipcMain.on('lr:painel', e => { e.returnValue = painelLocal(); });
 ipcMain.on('lr:atualizacao', e => { e.returnValue = { ...infoAtualizacao, app: VERSAO_APP, ligada: cfgApp.autoAtualizar !== false }; });
 ipcMain.handle('lr:autoAtualizar', (e, on) => { cfgApp.autoAtualizar = !!on; try { fs.writeFileSync(arqCfg(), JSON.stringify(cfgApp)); } catch (_) {} if (on) verificarAtualizacao(); return true; });
 ipcMain.handle('lr:baixarLauncher', () => { const u = infoAtualizacao.launcherNovo && infoAtualizacao.launcherNovo.pagina; if (u && /^https:\/\/github\.com\/DevGustavo771\//.test(u)) shell.openExternal(u); return !!u; });
-ipcMain.handle('lr:recarregar', () => { if (janela) janela.webContents.reload(); infoAtualizacao.baixouAgora = null; return true; });
+ipcMain.handle('lr:recarregar', e => { e.sender.reload(); infoAtualizacao.baixouAgora = null; return true; });
 // Fecha e abre o launcher de novo. O .exe portátil extrai tudo numa pasta temporária e a apaga ao fechar; por isso um
 // comando à parte espera o processo do .exe antigo terminar (process.ppid) e só então abre o launcher outra vez.
 let reiniciando = false;
 function sair() { setTimeout(() => app.quit(), 200); setTimeout(() => app.exit(0), 4000); }   // o exit é para o caso de alguma página segurar o fechamento
-ipcMain.handle('lr:reiniciar', async () => {
+ipcMain.handle('lr:reiniciar', async ev => {
   if (reiniciando) return true; reiniciando = true;
   const exe = exePortatil();
   if (exe) {
@@ -255,9 +286,9 @@ ipcMain.handle('lr:reiniciar', async () => {
       // o primeiro cmd só solta o segundo (start /b) e termina; o segundo continua vivo depois que o launcher fecha
       const p = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"start "" /b cmd /d /c .\\reiniciar.cmd"'],
         { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true, cwd: pastaDados(), env });
-      p.on('error', () => { reiniciando = false; if (janela) janela.webContents.reload(); });
+      p.on('error', () => { reiniciando = false; ev.sender.reload(); });
       p.on('exit', sair);
-    } catch (_) { reiniciando = false; if (janela) janela.webContents.reload(); return false; }
+    } catch (_) { reiniciando = false; ev.sender.reload(); return false; }
     return true;
   }
   app.relaunch(); sair();
@@ -274,5 +305,5 @@ app.whenReady().then(async () => {
   verificarAtualizacao();
   setInterval(verificarAtualizacao, 3 * 60 * 60 * 1000);   // de 3 em 3 horas, com o launcher aberto
 });
-app.on('second-instance', () => { if (janela) { if (janela.isMinimized()) janela.restore(); janela.focus(); } });
+app.on('second-instance', () => { const j = ultima(); if (j) mostrar(j); });
 app.on('window-all-closed', () => app.quit());
