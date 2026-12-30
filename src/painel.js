@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, agInterromper: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, ag_eremiterio: false, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'arenaEin', 'expedicao', 'caminhoCeu', 'mimos', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'ag_eremiterio', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -1446,7 +1446,11 @@
   // Missões de ciclo: 5× "concluir agora" (10 diamantes vinculados cada) — usa a mesma função do botão do jogo
   // O jogo agora pergunta antes (10 diamantes, "Diamante vinculado prioritário" / "Não alertar mais"):
   // liga as mesmas marcas que a janela liga ao confirmar com "Não alertar mais" + vinculado prioritário.
-  async function etapaCiclo(c) {
+  async function etapaCiclo(c, ativo) {
+    if (cc(c, 'cicloNasDiarias') === true) {
+      if (tarefaFeita(c.jogo, 56) === true) throw new JaFeito(); const t = tarefaDiaria(c.jogo, 56);
+      return fazerCiclos(c, ativo, Math.max(1, 5 - (t ? t.curCount | 0 : 0)));
+    }
     const j = c.jogo; const mod = await importar(c, 'ui/janelas/missoes_rotina.js'); const rot = j.rotina;
     const prog = () => { const t = tarefaDiaria(j, 56); return t ? t.curCount | 0 : null; };
     let semAvanco = 0;
@@ -1466,19 +1470,86 @@
       if (antes == null && i >= 4) return;   // sem a lista do jogo: faz 5 como antes
     }
   }
-  // Guilda: contribuição de ouro (valor nas Configurações; 0 = não contribui), bênção 2×, entrar no eremitério
+  // Guilda: contribuição de ouro (valor nas Configurações; 0 = não contribui), bênção 2×. O Eremitério fica em "Eventos por horário", porque só abre quando o líder quer
   async function etapaGuilda(c) {
     const j = c.jogo; const g = j.guilda;
     if (!temGuilda(j)) throw new Error('sem guilda');
     const doar = Math.max(0, Math.floor(+String(cc(c, 'contribuicaoOuro') || 0).replace(/\D/g, '') || 0));
     if (doar > 0 && !(g.todayOffer > 0) && (j.jogador.ouro || 0) >= doar) { g.contribuir(doar, 0); await dorme(2000); }   // 5144 {1: ouro, 2: 0}
-    for (let i = 0; i < 2; i++) {                 // bênção (gravado): 5145 {1:1,2:1} e depois coletar o item do altar
+    if (tarefaFeita(j, 12) !== true) for (let i = 0; i < 2; i++) {                 // bênção (gravado): 5145 {1:1,2:1} e depois coletar o item do altar
       g.isBlessing = true; j.socket.enviar(5145, new (j.Escritor)().int(1, 1).int(2, 1).fim()); await dorme(1200);
       g.coletarAltar(); await dorme(1500);
     }
-    j.eremiterio.entrar(); await esperaCena(j, 'campanha', 10000); await dorme(6000);
-    await irCastelo(j);
   }
+  // =====================================================================
+  // Eremitério da Guilda: 1ª parte, subir na casa de um pet; 2ª parte, tabuleiro 10×10 da memória (a cada contagem, estar na imagem da vez).
+  // O bot decora as imagens conforme elas aparecem na tela, no tempo do jogo, e anda até a peça certa. O próprio jogo informa onde ele parou.
+  // =====================================================================
+  const EREM_CASAS = [[1666, 1532], [2162, 1532], [1908, 1839]];   // Iris, Amazona, Eva
+  const noEremiterio = j => cena(j) === 'campanha' && [45101, 45102].includes(j.cena.mapaId | 0);
+  const eremAberto = j => { const m = j.eremiterio, k = m && m.cartao; return !!k && !!k.aberto && (k.volta ? true : !k.entradaFechada && !k.jogou && !(k.fim > 0 && k.fim <= m.agora())); };
+  const pecaCentro = i => { const lin = Math.floor(i / 10), col = i % 10; return [1369 + (col - lin) * 108, 341 + (lin + col) * 54]; };
+  const pecaEm = (x, y) => { for (let i = 0; i < 100; i++) { const [a, b] = pecaCentro(i); if (Math.abs(x - a) / 108 + Math.abs(y - b) / 54 <= 0.72) return i; } return -1; };   // bem dentro da peça, longe da borda
+  async function jogarEremiterio(c, ativo) {
+    const pos = z => { const p = z.proprio; return [p.lx == null ? p.x : p.lx, p.ly == null ? p.y : p.ly]; };
+    let entrou = false, pedido = 0, visto = 0, memoria = [], rodada = -1, ordem = '', andei = 0, ruins = new Set(), casa = -1, caiu = 0, resultado = null, melhor = 0, fimEm = 0;
+    for (const t0 = Date.now(); ativo() && Date.now() - t0 < 25 * 60000; await dorme(100)) {
+      const j = c.jogo, m = j.eremiterio;
+      if (!noEremiterio(j)) {
+        if (entrou) { if (!visto) visto = Date.now(); if (Date.now() - visto < 15000) continue; if (!eremAberto(j)) break; entrou = false; }   // trocando das casas para o tabuleiro
+        if (!eremAberto(j)) { if (Date.now() - t0 < 8000) { if (!pedido) { pedido = Date.now(); m.enviar({ acao: 'ver' }); } continue; } throw new Error('o Eremitério não está aberto'); }
+        if (Date.now() - pedido < 6000) continue; pedido = Date.now();
+        if (cena(j) === 'batalha') { status(c, 'Eremitério: esperando a luta acabar'); continue; }
+        if (!['castelo', 'ceu'].includes(cena(j))) { await irCastelo(j); continue; }
+        if (j.mopup && j.mopup.isMopup) { status(c, 'Eremitério: esperando a varredura acabar para entrar'); continue; }
+        status(c, 'Eremitério: entrando'); m.entrar(); continue;
+      }
+      entrou = true; visto = 0; const z = j.cena, e = m.estado;
+      if (!z.carregado || !z.proprio || !e || (e.mapa | 0) !== (z.mapaId | 0)) continue;
+      if (e.fase === 'fim') {
+        if (e.resultado) resultado = e.resultado; if (!fimEm) fimEm = Date.now();
+        status(c, 'Eremitério: terminou' + (resultado ? `, prêmio x${(+resultado.vezes).toFixed(1)} no e-mail` : ', esperando o prêmio'));
+        if ((resultado && Date.now() - fimEm > 5000) || Date.now() - fimEm > 60000) { j.socket.enviar(5025, new (j.Escritor)().string(1, '').fim()); await dorme(4000); break; }   // só sai depois do prêmio
+        continue;
+      }
+      if ((z.mapaId | 0) === 45101) {   // casas: vai para a mais cheia (tem mais chance no sorteio)
+        const n = e.casas || [0, 0, 0]; if (e.fase === 'sorteio' || e.fase === 'aviso') { status(c, 'Eremitério: sorteio das casas'); continue; }
+        if (casa < 0 || Date.now() - andei > 12000) { const topo = Math.max(...n); casa = topo > (n[Math.max(0, casa)] | 0) || casa < 0 ? n.indexOf(topo) : casa; }
+        const [x, y] = EREM_CASAS[casa], [px, py] = pos(z);
+        status(c, 'Eremitério: na Casa da ' + ['Iris', 'Amazona', 'Eva'][casa]);
+        if (Math.hypot((px - x) / 175, (py - y) / 95) > 0.6 && z.proprio.parado && Date.now() - andei > 1500) { andei = Date.now(); const a = x + Math.round(Math.random() * 80 - 40), b = y + Math.round(Math.random() * 40 - 20), livre = z.grade && z.grade.andavel(Math.trunc(a / 20), Math.trunc(b / 20)); z.irPara(a, b, false, !livre, true); }
+        continue;
+      }
+      if (!e.vivo) { if (!caiu) { caiu = e.rodada || 1; console.warn('[painelLR] eremitério: caí', c.nome, 'rodada', e.rodada, 'passo', e.passo, 'certa', e.certa, 'memória', memoria.join()); } status(c, `Eremitério: caí na rodada ${caiu}, assistindo até o fim para ganhar o prêmio`); continue; }
+      if (e.rodada !== rodada && e.fase === 'decorar') { rodada = e.rodada; memoria = []; ruins = new Set(); }
+      melhor = Math.max(melhor, e.rodada | 0);
+      if (e.fase === 'decorar' && e.pisca) {   // guarda só as que já apareceram
+        const k = Math.floor((m.agora() - e.pisca.de) / e.pisca.cada); for (let i = 0; i <= k && i < e.imagens; i++) if (memoria[i] == null && e.sequencia[i] != null) memoria[i] = +e.sequencia[i];
+      }
+      if (e.fase === 'comoJogar') { status(c, 'Eremitério: o tabuleiro vai começar'); continue; }
+      if (e.fase === 'queda') { ruins = new Set(); continue; }
+      const passo = e.fase === 'contagem' ? e.passo | 0 : 0, img = e.rodada === rodada ? memoria[passo] : null;
+      status(c, `Eremitério: rodada ${e.rodada} · ${e.fase === 'decorar' ? `decorando ${memoria.length}/${e.imagens}` : `imagem ${passo + 1} de ${e.imagens}`}`);
+      if (img == null) continue;
+      const [x, y] = pos(z), aqui = pecaEm(x, y), p = z.proprio, chave = `${e.rodada}.${passo}`;
+      if (aqui >= 0 && +e.pecas[aqui] === img && (p.parado || ordem !== chave)) { if (!p.parado && ordem !== chave) { ordem = chave; p.andar([]); z._enviarCaminho && z._enviarCaminho(); } ordem = chave; continue; }   // já estou na imagem
+      if (ordem === chave && (!p.parado || Date.now() - andei < 350)) continue;   // a caminho
+      if (e.fase === 'contagem' && z.evento && z.evento.semCliqueNoMapa) continue;
+      // a peça mais perto; entre as parecidas, a que já fica perto da imagem seguinte
+      const prox = memoria[passo + 1], todas = [...Array(100).keys()].map(i => [i, ...pecaCentro(i)]), seguintes = prox == null ? [] : todas.filter(q => +e.pecas[q[0]] === prox);
+      const custo = q => Math.hypot(q[1] - x, q[2] - y) + (seguintes.length ? 0.4 * Math.min(...seguintes.map(w => Math.hypot(q[1] - w[1], q[2] - w[2]))) : 0);
+      const perto = todas.filter(q => +e.pecas[q[0]] === img && !ruins.has(q[0])).map(q => [...q, custo(q)]).sort((a, b) => a[3] - b[3])[0];
+      if (!perto) { ruins = new Set(); continue; }
+      ordem = chave; andei = Date.now(); if (z.irPara(perto[1] + Math.round(Math.random() * 24 - 12), perto[2] + Math.round(Math.random() * 12 - 6), false, false, true) === false) ruins.add(perto[0]);
+    }
+    if (!entrou && !resultado) return 'parado';
+    return caiu ? `participou, caiu na rodada ${caiu}` : `participou até o fim (rodada ${melhor})` + (resultado ? `, prêmio x${(+resultado.vezes).toFixed(1)}` : '');
+  }
+  async function loopEremiterio(c, ativo) {
+    try { const s = await jogarEremiterio(c, ativo); if (ativo()) status(c, 'Eremitério: ' + s); } catch (e) { console.warn('[painelLR] eremitério', c.nome, e); status(c, 'Eremitério: ' + (e.message || e)); }
+    if (ativo()) await irCastelo(c.jogo);
+  }
+
   // =====================================================================
   // Loja da guilda: compra por dia os itens escolhidos, pagando com contribuição da guilda (nunca diamante ou ouro).
   // Mesmos pedidos da janela do jogo: 8693 consulta quantos já comprou hoje (resposta 4599: {1:{2:id,3:quantos}}) e 8970 compra (a confirmação vem de consultar de novo).
@@ -2186,6 +2257,397 @@
 
 
   // =====================================================================
+  // =====================================================================
+  // Missões de ciclo: faz cada missão do jeito normal (o mesmo caminho do botão "Ir" do jogo) e entrega.
+  // Para cada tipo a pessoa escolhe: fazer, pagar 10 diamantes vinculados para concluir na hora, ou parar e avisar. O jogo não deixa abandonar.
+  // [tipo no jogo, nome, explicação, sabe fazer?, padrão]
+  // =====================================================================
+  const TIPOS_CICLO = [
+    [16, 'Entregar carta', 'anda até o NPC e conversa', true, 'fazer'],
+    [160, 'Carta ao Homem Misterioso', 'bug do jogo: a conversa abre, mas não conta · só dá para pular', false, 'parar'],   // tipo 16 com NPC na ilha (2000149): a janela de lá não tem a opção de concluir
+    [4, 'Coletar plantas', 'Reino do Céu e Ilha dos Einherjars · 10 por missão', true, 'fazer'],
+    [17, 'Monstros da Ilha dos Einherjars', '5 ou 10 lutas · a mais demorada', true, 'fazer'],
+    [15, 'Mata-Rato', 'joga o minijogo da marreta, até 30 s', true, 'fazer'],
+    [12, 'Treinamento QTE', 'aperta as setas do minijogo', true, 'fazer'],
+    [18, 'Eliminar monstros da campanha', 'varre a campanha pedida · 20 de energia e 5 mil de ouro por rodada', true, 'parar'],
+    [1, 'Tributar tropas', 'entrega 200 soldados · recruta com ouro o que faltar', true, 'parar'],
+    [6, 'Cosmos', 'compra 1 a 3 cosmos com ouro', true, 'parar'],
+    [9, 'Contribuir com a guilda', '10 a 100 pontos · mil de ouro cada ponto', true, 'parar'],
+    [19, 'Tributar recursos', 'entrega o item se já estiver na mochila', true, 'parar'],
+    [2, 'Fortalecer equipamento', '1 a 3 vezes, com ouro, no equipamento escolhido abaixo', true, 'parar'],
+    [3, 'Inserir gema', 'coloca a gema mais simples da mochila e tira em seguida · custa um pouco de ouro', true, 'parar'],
+    [20, 'Sacrifício de Einherjar', 'nunca é feito, porque você perderia um Einherjar', false, 'parar'],
+  ];
+  const tipoReal = cond => +cond.CondictionType === 16 && +cond.Para1 === 2000149 ? 160 : +cond.CondictionType;
+  const tipoCiclo = t => TIPOS_CICLO.find(x => x[0] === t);
+  const modoCiclo = (c, t) => { const d = tipoCiclo(t); if (!d) return 'parar'; const v = cc(c, 'ciclo_' + t) || d[4]; return v === 'fazer' && !d[3] ? 'parar' : v; };
+  const mapaDe = para4 => String(para4 || '').split('|').pop().split(',').map(x => parseInt(x, 10) | 0);   // [mapa, nó]
+  const noMapa = (j, m) => { const z = j.cena; return !!(z && z.carregado && z.proprio && (m === 10000 ? cena(j) === 'ceu' : cena(j) === 'campanha' && (z.mapaId | 0) === m)); };
+  const noDoMapa = (j, id) => ((j.cena && j.cena.nos) || []).find(n => n.id === id || n.campDataId === id);
+
+  // vai até o mapa da missão andando pelos portais do próprio jogo
+  const mapaPronto = z => !!(z.nos && z.nos.length) && !(z._semEntrada && !z._entradaTardia);   // antes disso o servidor ignora o clique
+  async function viajarCiclo(c, para4, ativo) {
+    const [m] = mapaDe(para4), fila = await importar(c, 'dados/fila_portais.js'), mi = await importar(c, 'dados/missoes_ir.js'); let pedido = 0, pos = '', parado = Date.now();
+    for (const t0 = Date.now(); ativo() && Date.now() - t0 < 240000;) {
+      const j = c.jogo;
+      if (cena(j) === 'batalha') { await esperaCena(j, ['ceu', 'campanha', 'castelo'], 300000); pedido = 0; await dorme(1500); continue; }
+      if (noMapa(j, m)) {   // chegou: espera só o mapa ficar pronto e cancela o "ir" do jogo, que disputava com o bot
+        await espereSe(() => !noMapa(j, m) || mapaPronto(j.cena), 8000, 80); if (!noMapa(j, m)) continue;
+        try { fila.filaCruzarMapa.clean(); } catch (_) {} return;
+      }
+      const z = j.cena, ilha = cena(j) === 'campanha' && (z.mapaId | 0) >= 20001 && (z.mapaId | 0) <= 20004;
+      if (!['castelo', 'fazenda', 'ceu'].includes(cena(j)) && !ilha) { await irCastelo(j); await dorme(2500); continue; }
+      const p = z.proprio ? Math.round(z.proprio.x) + ',' + Math.round(z.proprio.y) + ',' + (z.mapaId | 0) : cena(j);
+      if (p !== pos) { pos = p; parado = Date.now(); }
+      if (!pedido || (Date.now() - pedido > 15000 && Date.now() - parado > 10000)) { pedido = Date.now(); mi.andarAteNoDeMapa(j, para4); }
+      await dorme(200);
+    }
+    if (ativo()) throw new Error('não consegui chegar ao mapa da missão');
+  }
+
+  async function cicloCarta(c, r, ativo) {
+    const cond = r.temp.conditionList[0], [, alvo] = mapaDe(cond.Para4); let visita = 0;
+    await viajarCiclo(c, cond.Para4, ativo);
+    for (const t0 = Date.now(); ativo() && Date.now() - t0 < 120000; await dorme(500)) {
+      const j = c.jogo, z = j.cena, rot = j.rotina; if (rot.completa(r)) return;
+      if (cena(j) === 'batalha') { await esperaCena(j, ['ceu', 'campanha'], 300000); continue; }
+      const d = z.janelaDialogo;
+      if (d && !d.destroyed && d.no && (d.no.id === +cond.Para1 || d.no.campDataId === +cond.Para1)) { await dorme(700); try { d.fechar(); } catch (_) {} rot.concluirConversa(); await dorme(400); continue; }   // opção "concluir" da conversa
+      const no = noDoMapa(j, alvo);
+      if (no && z.proprio && z.proprio.parado && Date.now() - visita > 9000) { visita = Date.now(); irAoNo(z, no); }
+    }
+    if (ativo()) throw new Error('não consegui falar com o NPC');
+  }
+
+  async function cicloColeta(c, r, ativo) {
+    const cond = r.temp.conditionList[0], [, alvo] = mapaDe(cond.Para4), tem = () => c.jogo.mochila.quantidade(+cond.Para1) | 0;
+    await viajarCiclo(c, cond.Para4, ativo); let n = tem(), mudou = Date.now(), visita = 0, fim = 0;
+    while (ativo() && !c.jogo.rotina.completa(r)) {
+      const j = c.jogo, z = j.cena;
+      if (cena(j) === 'batalha') { await esperaCena(j, ['ceu', 'campanha'], 300000); mudou = Date.now(); continue; }
+      if (!noMapa(j, mapaDe(cond.Para4)[0])) { await viajarCiclo(c, cond.Para4, ativo); mudou = Date.now(); continue; }
+      if (tem() !== n) { n = tem(); mudou = Date.now(); }
+      status(c, `Ciclo: ${cond.CondictionTitle} ${n}/${cond.Para2}`);
+      if (Date.now() - mudou > 90000) throw new Error('a coleta parou de contar');
+      const coletando = coletandoAgora(z), no = noDoMapa(j, alvo); if (coletando) fim = 0; else if (!fim) fim = Date.now();
+      if (!no) { await dorme(1000); continue; }
+      if (!coletando && z.proprio.parado && Date.now() - fim > 350 && Date.now() - visita > 1500) { visita = Date.now(); irAoNo(z, no); }
+      await dorme(120);
+    }
+  }
+
+  // Parar perto de um portal (alcance dele + 2 casas) faz o jogo usar o portal em vez do monstro. Então o bot nunca para ali:
+  // se o ponto de chegada cai na área do portal, contorna e chega no alvo por outro lado.
+  const noPortal = (z, x, y) => (z.nos || []).some(n => [62, 63, 111, 171].includes(n.tipo | 0) && ![0, 2, 8].includes(n.state) && Math.hypot(Math.trunc(x / 20) - n.posX, Math.trunc(y / 20) - n.posY) <= (n.handlerRangeServidor | 0) + 3.5);
+  function pontoSeguro(z, no) {
+    const v = no.view && !no.view.destroyed ? no.view : no, eu = z.proprio, ex = eu.lx == null ? eu.x : eu.lx, ey = eu.ly == null ? eu.y : eu.ly, alcance = ((no.handlerRangeServidor != null ? no.handlerRangeServidor | 0 : no.handlerRange | 0) || 2) * 20;
+    let melhor = null, dm = 1e9;
+    for (const raio of [alcance, alcance * 0.5, 0]) for (let a = 0; a < 16; a++) {
+      const x = Math.trunc(v.x + raio * Math.cos(a * Math.PI / 8)), y = Math.trunc(v.y + raio * Math.sin(a * Math.PI / 8));
+      if (noPortal(z, x, y) || (z.grade && !z.grade.andavel(Math.trunc(x / 20), Math.trunc(y / 20)))) continue;
+      const d = Math.hypot(ex - x, ey - y); if (d < dm) { dm = d; melhor = [x, y]; }
+    }
+    return melhor;
+  }
+  // 'normal' = o clique do jogo serve · [x, y] = chegar por esse ponto · null = não dá sem cair no portal
+  function comoChegar(z, no) {
+    if (!z._pontoDoNo || cena(z.jogo || { cena: z }) !== 'campanha') return 'normal';
+    try { const [x, y] = z._pontoDoNo(no); return noPortal(z, x, y) ? pontoSeguro(z, no) : 'normal'; } catch (_) { return 'normal'; }
+  }
+  function irAoNo(z, no) {
+    const m = comoChegar(z, no); if (m === null) return false;
+    if (m === 'normal') { z.visitarNo(no); return true; }
+    z._disparouAcesso = false; z.noSelecionado = no; return z.irPara(m[0], m[1]) !== false;   // ao parar, o jogo ataca o selecionado que está ao alcance
+  }
+  // barra de coleta aberta? (cada mapa guarda em um lugar: ilha, campanha ou Reino do Céu)
+  const coletandoAgora = z => !!z._coleta || !!(z.evento && z.evento._coleta) || !!(z.coletaCeu && z.coletaCeu.ativa);
+  // Monstros da ilha: alguns viram batalha, outros contam só com a coleta. Reage na hora: contou, sumiu ou foi pego por outro → próximo
+  async function cicloIlha(c, r, ativo) {
+    const cond = r.temp.conditionList[0], [m, alvo] = mapaDe(cond.Para4), fez = () => (r.info ? r.info.cond[0] | 0 : 0), pronta = () => c.jogo.rotina.completa(r);
+    const ruins = new Map(); let semGanho = 0, vazio = 0, contadas = fez(), tipo = 0;
+    while (ativo() && !pronta()) {
+      const j = c.jogo;
+      if (cena(j) === 'batalha') { await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100); continue; }
+      if (!noMapa(j, m)) {
+        if (cena(j) === 'campanha' && (j.cena.mapaId | 0) === m && !j.cena.carregado) { await dorme(100); continue; }   // voltando da luta: o mapa ainda está abrindo
+        await viajarCiclo(c, cond.Para4, ativo); continue;
+      }
+      const z = j.cena, eu = z.proprio, agora = Date.now(), ref = noDoMapa(j, alvo); if (ref) tipo = ref.tipo;
+      if (eu.estado === 1 || eu.estado === 3) { status(c, 'Ciclo: esperando reviver'); await dorme(500); continue; }
+      const px = eu.lx == null ? eu.x : eu.lx, py = eu.ly == null ? eu.y : eu.ly;
+      const longe = n => { const v = n.view && !n.view.destroyed ? n.view : n; return Math.hypot(px - v.x, py - v.y); };
+      const no = (z.nos || []).filter(n => (tipo ? n.tipo === tipo : [42, 66].includes(n.tipo)) && n.state === 1 && !(ruins.get(n.id) > agora)).sort((a, b) => longe(a) - longe(b))[0];
+      status(c, `Ciclo: ${cond.CondictionTitle} ${fez()}/${cond.Para2}` + (no ? '' : ' · esperando os monstros voltarem'));
+      if (!no) { if (!vazio) vazio = agora; if (agora - vazio > 300000) throw new Error('os monstros da ilha não voltaram'); await dorme(250); continue; }
+      vazio = 0; const antes = fez(); let lutou = false, coletou = 0, fimColeta = 0, parado = 0, repetiu = false, andou = false, saiu = false;
+      if (!irAoNo(z, no)) { ruins.set(no.id, Date.now() + 60000); continue; }
+      for (const t0 = Date.now(); ativo() && Date.now() - t0 < 40000; await dorme(80)) {
+        if (cena(j) === 'batalha') { lutou = true; break; }
+        if (cena(j) === 'campanha' && (j.cena.mapaId | 0) !== m) { saiu = true; break; }              // foi parar em outro piso
+        if (j.cena !== z || eu.lutando) continue;                                                  // entrando na batalha
+        const agora2 = Date.now(), barra = coletandoAgora(z); if (barra) { coletou = agora2; fimColeta = 0; continue; }
+        if (coletou && !fimColeta) fimColeta = agora2;
+        if (fez() > antes) { if (pronta() || agora2 - (fimColeta || t0) > 250) break; continue; }    // contou sem luta
+        if (no.state !== 1 && !coletou && Math.hypot((eu.lx ?? eu.x) - no.x, (eu.ly ?? eu.y) - no.y) > 160) break;   // outro jogador pegou antes
+        if (fimColeta) { if (agora2 - fimColeta > (no.state !== 1 ? 2500 : 1500)) break; continue; }  // coletou: dá um instante para a batalha abrir
+        if (!eu.parado) { parado = 0; andou = true; continue; }
+        if (!parado) parado = agora2;
+        if (agora2 - parado > (andou ? 1200 : 500)) { if (repetiu || no.state !== 1) break; repetiu = true; parado = 0; irAoNo(z, no); }   // o clique não pegou: clica mais uma vez e, se nada, vai em outro
+      }
+      if (saiu) { ruins.set(no.id, Date.now() + 180000); console.warn('[painelLR] ciclo: caí no portal indo ao monstro', no.id, no.posX, no.posY); continue; }
+      if (lutou) {
+        await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100);
+        if (fez() > contadas || await espereSe(() => fez() > contadas || pronta(), 700, 100)) semGanho = 0; else if (++semGanho >= 4) throw new Error('4 lutas sem contar (perdendo ou tomado por outro jogador)');
+      } else if (fez() <= antes) ruins.set(no.id, Date.now() + 8000);   // não deu em nada: tenta outro e volta neste depois
+      contadas = fez();
+    }
+  }
+
+  // minijogos: abre a janela do jogo e joga de verdade, com as regras e o tempo dela
+  async function cicloQte(c, r, ativo) {
+    const j = c.jogo, m = await importar(c, 'ui/janelas/qte_treino.js'); const t = await m.abrirTreinoQte(j, r.temp.conditionList[0], () => j.rotina.concluirQte(r));
+    let feito = null;
+    for (const t0 = Date.now(); ativo() && !r.qte && Date.now() - t0 < 120000; await dorme(120)) {
+      if (t.destroyed) { await dorme(500); if (!r.qte) throw new Error('a janela do minijogo fechou'); break; }
+      if (t._restartBtn && t._restartBtn.parent) { await dorme(600); t._recomecar(); continue; }
+      const q = t._qte; if (!q || q === feito || !q._ligado) continue;
+      feito = q; await dorme(400);
+      for (const l of [...q.lista]) { if (q.destroyed || !q._ligado || !ativo()) break; q.tecla(l.letra); await dorme(220 + Math.random() * 160); }
+    }
+    if (!r.qte && ativo()) { try { t.dispose(); } catch (_) {} throw new Error('não consegui completar o QTE'); }
+  }
+  async function cicloRato(c, r, ativo) {
+    const j = c.jogo, m = await importar(c, 'ui/janelas/mata_rato.js'); const t = await m.abrirMataRato(j, r.temp.conditionList[0], () => j.rotina.concluirHamster(r));
+    const g = t._hamsterGame; g._seguirMouse = () => {}; let batida = 0;   // a marreta vai para onde o bot bate, não para o mouse
+    for (const t0 = Date.now(); ativo() && !r.hamster && Date.now() - t0 < 200000; await dorme(60)) {
+      if (t.destroyed) { await dorme(300); if (!r.hamster) throw new Error('a janela do minijogo fechou'); break; }
+      if (t._restartBtn && t._restartBtn.parent) { await dorme(800); t._restartGame(); continue; }
+      if (!g._isGameStart || Date.now() - batida < 350) continue;
+      const rato = [g._susliks1, g._susliks2].find(x => x && x.naTela && x.currentFrame >= 8 && x.currentFrame < 18); if (!rato) continue;
+      if (!g._cursor) g._showCursorByType();
+      g._cursor.clipe.pos(rato.clipe.x + 88, rato.clipe.y - 38); batida = Date.now(); g._mouseDown(); await dorme(90); try { g._mouseUp(); } catch (_) {}
+    }
+    if (!r.hamster && ativo()) { try { t.dispose(); } catch (_) {} throw new Error('não fez os pontos no Mata-Rato'); }
+  }
+
+  // poções de energia da mochila: usa a maior que cabe sem desperdiçar, até o limite do dia do servidor (Weary_Limit, 600)
+  const POCOES_ENERGIA = [[2131283, 100], [2030503, 50], [2030502, 20], [2030501, 10], [2030500, 5]];
+  async function tomarEnergia(c, precisa, ativo) {
+    const j = c.jogo, g = j.jogador, teto = +(await valorConfig(j, 'Player_weary')) || 200, limite = +(await valorConfig(j, 'Weary_Limit')) || 600; precisa = Math.min(precisa, teto);
+    for (let i = 0; i < 40 && ativo() && (g.fadiga | 0) < precisa; i++) {
+      const antes = g.fadiga | 0, cabe = Math.min(teto - antes, limite - (g.fadigaLimite | 0)); if (cabe <= 0) return 'limite de energia do dia atingido';
+      let it = null, ganho = 0; for (const [id, q] of POCOES_ENERGIA) if (q <= cabe && (it = j.mochila.geral().find(x => x.templateId === id && x.count > 0))) { ganho = q; break; }
+      if (!it) return 'sem poção de energia que caiba'; status(c, `Ciclo: usando poção de energia (+${ganho})`);
+      j.socket.enviar(5006, new (j.Escritor)().int(1, it.pos | 0).int(2, 1).int(3, 1).string(4, '').int(5, 0).fim());
+      let t = 0; for (; t < 24 && (g.fadiga | 0) <= antes; t++) await dorme(250); if ((g.fadiga | 0) <= antes) return 'a poção de energia não funcionou'; await dorme(300);
+    }
+    return '';
+  }
+  async function cicloCampanha(c, r, ativo) {
+    const j = c.jogo, id = r.info ? r.info.cond[1] | 0 : 0, fez = () => (r.info ? r.info.cond[0] | 0 : 0), meta = r.info ? r.info.cond[3] | 0 : 0;
+    const tpl = j.salas.campanhas.template(id); if (!tpl) throw new Error('campanha ' + id + ' não encontrada');
+    if ((+tpl.Capacity || 0) > 1) throw new Error(`${tpl.CampaignName} é de equipe, faça à mão`);
+    if (j.mopup.isMopup) throw new Error('já tem uma varredura em andamento');
+    if (cena(j) !== 'castelo') { await irCastelo(j); await esperaCena(j, 'castelo', 15000); }
+    const mop = await modMopup(j, c.frame), resp = () => j.socket.esperar(4425, 10000).catch(() => null); let porRodada = 0;
+    while (ativo() && !j.rotina.completa(r)) {
+      const quer = porRodada ? Math.ceil((meta - fez()) / porRodada) : 1; let aviso = '';
+      if ((j.jogador.fadiga | 0) < quer * 20 && cc(c, 'cicloPocao') === true) aviso = await tomarEnergia(c, quer * 20, ativo);
+      const tem = Math.floor((j.jogador.fadiga | 0) / 20); if (tem < 1) throw new Error('sem energia para a campanha' + (aviso ? ` (${aviso})` : ''));
+      const n = Math.min(tem, quer), antes = fez();
+      status(c, `Ciclo: ${tpl.CampaignName} ${antes}/${meta} · ${n} rodada(s)`);
+      const r1 = resp(); mop.enviarVarredura(j, 1, 1, id, n, 0, 1, false, false); const pk = await r1;
+      if (!pk || pk.msg.int(2) !== 1) throw new Error(`não consegui varrer ${tpl.CampaignName} (vença uma vez à mão)`);
+      await dorme(1200);
+      if (temContratoElfo(j)) { const r2 = resp(); mop.enviarVarredura(j, 1, 2, id, 0, 0, 1, false, false, 1); await r2; }   // com contrato é de graça; sem ele, espera o tempo
+      for (const t0 = Date.now(); ativo() && !j.mopup.mopupEnd && Date.now() - t0 < 2 * 3600e3;) { for (let i = 0; i < 20 && ativo() && !j.mopup.mopupEnd; i++) await dorme(500); if (!j.mopup.mopupEnd) mop.enviarVarredura(j, 1, 3, id); }
+      if (!ativo()) return;
+      mop.enviarVarredura(j, 1, 4, id); await dorme(1200); try { j._fecharJanela('mopup'); } catch (_) {}
+      j.rotina.atualizarEstado(); await dorme(1200);
+      const ganho = fez() - antes; if (ganho <= 0 && !j.rotina.completa(r)) throw new Error('a varredura não conta para esta missão, faça à mão');
+      porRodada = Math.max(1, Math.floor(ganho / n));
+    }
+  }
+  async function cicloTropas(c, r) {
+    const j = c.jogo, cond = r.temp.conditionList[0], ex = await j.exercitoPronto(), son = +cond.Para1, meta = +cond.Para2; await dorme(400);
+    const tem = () => { const t = ex.castelo.get(son); return t ? t.ownPawns | 0 : 0; };
+    if (tem() < meta) {
+      const t = ex.quartel.get(son); if (!t || !t.canRecruit) throw new Error('tropa não liberada no quartel');
+      const falta = meta - tem(), livre = () => (j.jogador.populacaoMax | 0) - (j.jogador.populacao | 0), precisa = falta * t.needPopulation;
+      const m0 = await importar(c, 'ui/janelas/tropas.js'); if (Math.trunc(m0.custoRecrutarUnidade(j, t)) * falta > (j.jogador.ouro | 0)) throw new Error('sem ouro para recrutar');   // confere antes de dispensar alguém
+      if (livre() < precisa) {
+        if (cc(c, 'cicloDispensar') !== true) throw new Error('população cheia: ligue "Dispensar reservas" ou abra espaço no quartel');
+        // só reservas do castelo, nunca o tipo que está no exército nem o que a missão pede; a mais numerosa primeiro, e só o que falta
+        const emUso = new Set([son, ...ex.vagas.filter(v => v.ownPawns > 0).map(v => v.sonType)]);
+        for (const x of [...ex.castelo.values()].filter(x => x.ownPawns > 0 && !emUso.has(x.sonType)).sort((a, b) => b.ownPawns - a.ownPawns)) {
+          const n = Math.min(x.ownPawns | 0, Math.ceil((precisa - livre()) / x.needPopulation)); if (n <= 0) break;
+          const antes = livre(); status(c, `Ciclo: dispensando ${n} ${x.nome || 'soldados'} da reserva`); ex.sendDismissPawn(x.templateId, n);
+          for (let i = 0; i < 30 && livre() <= antes; i++) await dorme(200); if (livre() <= antes) throw new Error('o quartel não dispensou a reserva');
+          if (livre() >= precisa) break;
+        }
+        if (livre() < precisa) throw new Error('não há reserva suficiente para dispensar (só sobrou a tropa que você usa)');
+      }
+      status(c, `Ciclo: recrutando ${falta} soldados`); ex.sendRecruitPawn(t.templateId, falta);
+      for (let i = 0; i < 40 && tem() < meta; i++) await dorme(250);
+      if (tem() < meta) throw new Error('o recrutamento não entrou');
+    }
+    j.rotina.atualizarEstado(); await dorme(600);
+  }
+  async function cicloContador(c, r, ativo, pedir) {   // cosmos e guilda: pede e confere o contador da missão
+    for (let i = 0; i < 6 && ativo() && !c.jogo.rotina.completa(r); i++) {
+      const cond = r.temp.conditionList[0], antes = r.info ? r.info.cond[0] | 0 : 0; await pedir(Math.max(1, +cond.Para2 - antes));
+      for (let t = 0; t < 24 && !c.jogo.rotina.completa(r) && (r.info ? r.info.cond[0] | 0 : 0) === antes; t++) await dorme(250);
+      if (!c.jogo.rotina.completa(r) && (r.info ? r.info.cond[0] | 0 : 0) === antes) throw new Error('o jogo não contou');
+    }
+  }
+  const cicloCosmos = (c, r, ativo) => cicloContador(c, r, ativo, async () => {
+    const j = c.jogo; if ((j.jogador.starFreeCount | 0) <= 0 && (j.jogador.ouro | 0) < 20000) throw new Error('sem ouro para o cosmos');
+    if (j.destino.bandeja.size >= 18) throw new Error('a bandeja de cosmos está cheia');
+    j.destino.consultar(0);
+  });
+  const cicloGuilda = (c, r, ativo) => cicloContador(c, r, ativo, async falta => {
+    const j = c.jogo; if (!temGuilda(j)) throw new Error('sem guilda'); if ((j.jogador.ouro | 0) < falta * 1000) throw new Error('sem ouro para contribuir');
+    j.guilda.contribuir(falta * 1000, 0);
+  });
+  async function cicloRecurso(c, r) {
+    if (c.jogo.rotina.completa(r)) return; const id = r.info ? r.info.cond[2] | 0 : 0, t = id && c.jogo.mochila.template(id);
+    throw new Error('falta ' + (t ? t.TemplateName : 'o item pedido') + ' na mochila');
+  }
+  // ---- Fortalecer e inserir gema: só em equipamento que está na mochila (nunca no que está vestido).
+  // cicloEquip por conta: id do equipamento escolhido, ou 'auto' = o mais barato entre os vinculados e sem trava.
+  const naBolsa = j => [...j.mochila.geral(), ...j.mochila.lista(34)];   // mochila comum + bolsa de materiais (é onde ficam as gemas)
+  const SON_EQUIP = [101, 103, 104, 106, 107, 108, 117, 118];   // armas, armaduras e joias (moda fica de fora)
+  const equipsCiclo = j => j.mochila.geral().filter(x => x.tpl && (x.objectId | 0) === 0 && +x.tpl.MasterType === 1 && SON_EQUIP.includes(+x.tpl.SonType));
+  const podeForte = x => (x.strengthenGrade | 0) < (+x.tpl.StrengthenMax || 0), encaixeLivre = x => (x.join || []).findIndex(g => (g | 0) === 0) + 1;
+  const nomeEquip = x => `${x.tpl.TemplateName} +${x.strengthenGrade | 0}`;
+  async function escolherEquip(c, serve, motivo) {
+    const j = c.jogo; if (j.mochila.lista(0).length) { for (const o of [...j.mochila.lista(0)]) moverForja(j, o, 1); await espereSe(() => !j.mochila.lista(0).length, 4000); }   // o que ficou dentro do Ferreiro volta para a mochila
+    const m = await importar(c, 'ui/janelas/forja.js'), quer = (cfg.cicloEquip || {})[c.id] || 'auto', l = equipsCiclo(j);
+    if (quer !== 'auto') { const x = l.find(e => e.id === +quer); if (!x) throw new Error('o equipamento escolhido não está na mochila'); if (!serve(x)) throw new Error(`${nomeEquip(x)} ${motivo}, escolha outro`); return x; }
+    const x = l.filter(e => e.bind && !e.isLock && serve(e)).sort((a, b) => m.ouroMelhorar(a) - m.ouroMelhorar(b))[0];
+    if (!x) throw new Error('nenhum equipamento vinculado na mochila serve, escolha um'); return x;
+  }
+  const naForja = j => j.mochila.porPOB(0, 0, 0);
+  const moverForja = (j, x, bolsa) => j.socket.enviar(5005, new (j.Escritor)().int(1, x.bagType).int(2, x.objectId).int(3, x.pos).int(4, bolsa).int(5, 0).int(6, 0).int(7, 1).fim());
+  const espereSe = async (f, ms = 6000, passo = 150) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await dorme(passo)) if (f()) return true; return !!f(); };
+  async function usandoForja(c, x, fn) {   // põe na oficina, trabalha e devolve à mochila, mesmo se der erro
+    const j = c.jogo; for (const o of [...j.mochila.lista(0)]) moverForja(j, o, 1);
+    if (!await espereSe(() => !naForja(j))) throw new Error('a oficina do Ferreiro está ocupada');
+    moverForja(j, x, 0); if (!await espereSe(() => naForja(j) && naForja(j).id === x.id)) throw new Error('não consegui colocar o equipamento no Ferreiro');
+    try { return await fn(); } finally {
+      const o = naForja(j); if (o) { moverForja(j, o, 1); if (!await espereSe(() => !naForja(j))) console.warn('[painelLR] ciclo: o equipamento ficou na oficina (mochila cheia?)'); }
+    }
+  }
+  const contouCiclo = r => (r.info ? r.info.cond[0] | 0 : 0);
+  async function cicloFortalecer(c, r, ativo) {
+    for (let troca = 0; troca < 8 && ativo() && !c.jogo.rotina.completa(r); troca++) {   // no automático, passa para outro quando um chega ao máximo
+      const x = await escolherEquip(c, podeForte, 'já está no máximo'), m = await importar(c, 'ui/janelas/forja.js');
+      await usandoForja(c, x, async () => {
+        for (let i = 0; i < 40 && ativo() && !c.jogo.rotina.completa(r); i++) {
+          const j = c.jogo, e = naForja(j); if (!e || !podeForte(e)) return;
+          if (m.ouroMelhorar(e) > (j.jogador.ouro | 0)) throw new Error('sem ouro para fortalecer');
+          status(c, `Ciclo: fortalecendo ${nomeEquip(e)}`);
+          const antes = contouCiclo(r), veio = j.socket.esperar(86, 6000).catch(() => null); j.socket.enviar(5150, new Uint8Array(0));
+          const pk = await veio; if (!pk) throw new Error('o Ferreiro não respondeu');
+          if (pk.msg.int(3)) { const o = naForja(j); if (o) o.strengthenGrade = pk.msg.int(4); }
+          await espereSe(() => contouCiclo(r) > antes || c.jogo.rotina.completa(r), 1500);
+        }
+      });
+    }
+  }
+  async function cicloGema(c, r, ativo) {
+    for (let i = 0; i < 4 && ativo() && !c.jogo.rotina.completa(r); i++) {
+      const j = c.jogo, x = await escolherEquip(c, encaixeLivre, 'não tem encaixe livre');
+      const tipos = new Set((x.join || []).filter(g => g > 0).map(g => +(j.mochila.template(g) || {}).Property1));   // o jogo não aceita duas do mesmo tipo
+      const gemas = () => naBolsa(j).filter(g => g.tpl && +g.tpl.SonType === 205 && !tipos.has(+g.tpl.Property1)).sort((a, b) => (+a.tpl.Property3 || 0) - (+b.tpl.Property3 || 0));
+      const g0 = gemas()[0]; if (!g0) throw new Error('sem gema que sirva na mochila');
+      if ((+g0.tpl.Property3 || 0) > (j.jogador.ouro | 0)) throw new Error('sem ouro para tirar a gema depois');
+      const casa = encaixeLivre(x), id = g0.templateId, dentro = () => { const e = naForja(j); return e ? (e.join || [])[casa - 1] | 0 : 0; };
+      await usandoForja(c, x, async () => {
+        const g = naBolsa(j).find(y => y.templateId === id); if (!g) throw new Error('a gema sumiu da mochila');
+        status(c, `Ciclo: ${g.tpl.TemplateName} em ${nomeEquip(x)}`); const antes = contouCiclo(r);
+        j.socket.enviar(5151, new (j.Escritor)().int(3, g.bagType).int(4, g.pos).int(5, casa).fim());
+        if (!await espereSe(() => dentro() === id)) throw new Error('a gema não entrou');
+        await espereSe(() => contouCiclo(r) > antes || c.jogo.rotina.completa(r), 3000);
+        j.socket.enviar(5152, new (j.Escritor)().int(1, casa).bool(2, false).fim());   // tira a gema (volta para a mochila)
+        if (!await espereSe(() => dentro() <= 0)) throw new Error('a gema ficou no equipamento (mochila cheia?)');
+      });
+    }
+  }
+  const FAZER_CICLO = { 16: cicloCarta, 4: cicloColeta, 17: cicloIlha, 15: cicloRato, 12: cicloQte, 18: cicloCampanha, 1: cicloTropas, 6: cicloCosmos, 9: cicloGuilda, 19: cicloRecurso, 2: cicloFortalecer, 3: cicloGema };
+
+  const pagoCiclo = c => +localStorage.getItem(chaveDia(c, 'cicloPago')) || 0;
+  function pagarCiclo(c) {   // conclui na hora: usa o item de conclusão, se tiver, ou 10 vinculados. Nunca diamante comum.
+    const j = c.jogo, max = Math.max(0, +cc(c, 'cicloPagarMax') || 0), item = (j.mochila.quantidade(2131021) | 0) > 0;
+    if (!item) {
+      if (!max) throw new Error('escolha o máximo de diamantes por dia para poder pular missões');
+      if (pagoCiclo(c) + 10 > max) throw new Error(`limite de ${max} diamantes por dia atingido`);
+      if ((+j.jogador.diamantesVinculados || 0) < 10) throw new Error('sem diamante vinculado');
+      localStorage.setItem(chaveDia(c, 'cicloPago'), pagoCiclo(c) + 10);
+    }
+    j.rotina.concluirJa(true);   // vinculado primeiro
+  }
+  async function trocouCiclo(c, r, ms = 10000) { for (const t0 = Date.now(); Date.now() - t0 < ms; await dorme(150)) if (c.jogo.rotina.atual !== r) return true; return false; }
+
+  // faz até `quantas` missões (0 = até acabar as da semana). Devolve o resumo.
+  async function fazerCiclos(c, ativo, quantas) {
+    if ((c.jogo.jogador.nivel | 0) < 35) throw new Error('missões de ciclo liberam no nível 35');
+    await c.jogo.rotina.carregarTabelas(); let feitas = 0, pagas = 0;
+    const resumo = () => `${feitas} missão(ões) de ciclo` + (pagas ? ` · ${pagas} paga(s)` : '');
+    while (ativo() && (!quantas || feitas < quantas)) {
+      const rot = c.jogo.rotina; let r = rot.atual;
+      if (!r) for (let i = 0; i < 12 && !(r = rot.atual); i++) await dorme(250);   // a próxima costuma vir sozinha
+      if (!r) {
+        if ((rot.rewardNum0 | 0) >= 200) return resumo() + ' · 200 da semana completas';
+        status(c, 'Ciclo: pegando a missão com a Elena'); await viajarCiclo(c, '10000,17', ativo); if (!ativo()) break;
+        const no = noDoMapa(c.jogo, 17); if (no) c.jogo.cena.visitarNo(no);
+        for (let i = 0; i < 80 && ativo() && !(c.jogo.cena.janelaDialogo && !c.jogo.cena.janelaDialogo.destroyed); i++) await dorme(250);
+        rot.aceitar(); for (let i = 0; i < 40 && !rot.atual; i++) await dorme(200);
+        try { c.jogo.cena.janelaDialogo && !c.jogo.cena.janelaDialogo.destroyed && c.jogo.cena.janelaDialogo.fechar(); } catch (_) {}
+        if (!rot.atual) { if (feitas) return resumo() + ' · sem mais missões'; throw new Error('o jogo não deu missão de ciclo (semana completa?)'); }
+        continue;
+      }
+      const cond = r.temp.conditionList[0] || {}, tipo = tipoReal(cond), d = tipoCiclo(tipo), nome = d ? d[1] : r.temp.Title, modo = modoCiclo(c, tipo);
+      const n = `nº ${(rot.rewardNum0 | 0) + 1}`; status(c, `Ciclo ${n}: ${nome}`); console.info('[painelLR] ciclo', c.nome, n, r.temp.TemplateId, 'tipo', tipo, modo, JSON.stringify(r.info && r.info.cond));
+      let pagar = modo === 'pagar'; const gasta = [1, 19, 4].includes(tipo);   // entregar estas tira coisas da mochila ou do quartel
+      if (tipo === 160 && modo !== 'pagar' && !rot.completa(r)) throw new Error('a carta do Homem Misterioso está com bug no jogo e não conta: mude para "Pular" e defina o máximo de diamantes por dia');
+      if (modo === 'parar' && (gasta || !rot.completa(r))) throw new Error(`parei em "${nome}" (${n}): faça à mão ou mude a escolha desta missão`);
+      if (modo === 'fazer' && !rot.completa(r)) {
+        try { await FAZER_CICLO[tipo](c, r, ativo); }
+        catch (e) { if (!ativo()) break; if (cc(c, 'cicloSeFalhar') !== 'pagar') throw new Error(`${nome}: ${e.message || e}`); console.warn('[painelLR] ciclo falhou, pagando', nome, e); pagar = true; }
+      }
+      if (!ativo()) break;
+      if (pagar) pagarCiclo(c); else { await dorme(400); if (!rot.completa(r)) throw new Error(`${nome}: não ficou completa`); rot.entregar(); }
+      if (!await trocouCiclo(c, r)) throw new Error(`${nome}: o jogo não ${pagar ? 'concluiu' : 'aceitou a entrega'}`);
+      feitas++; if (pagar) pagas++; placar(c).v = feitas; await dorme(600);
+    }
+    return resumo();
+  }
+  async function loopCiclo(c, ativo) {
+    try { const s = await fazerCiclos(c, ativo, Math.max(0, +cc(c, 'cicloVezes') || 0)); if (ativo()) status(c, 'Concluído: ' + s); }
+    catch (e) { console.warn('[painelLR] ciclo', c.nome, e); status(c, 'Ciclo: ' + (e.message || e)); }
+    if (ativo()) await irCastelo(c.jogo);
+  }
+  function blocoEquipCiclo() {
+    const contas_ = []; for (const f of document.querySelectorAll('iframe')) { const j = jogoSync(f); if (j && j.jogador && j.jogador.id && j.mochila && j.mochila.geral) contas_.push(j); }
+    const op = (v, t, a) => `<option value="${v}" ${String(a) === String(v) ? 'selected' : ''}>${esc(t)}</option>`;
+    return `<div class="card"><h3>Equipamento para fortalecer e pôr gema</h3><small style="color:var(--mut)">Só aparece o que está na mochila, não o que você está usando. No automático ele pega o mais barato, já vinculado e sem trava. O jogo vincula o equipamento usado.</small>${contas_.map(j => {
+      const id = j.jogador.id, at = (cfg.cicloEquip || {})[id] || 'auto'; let l = []; try { l = equipsCiclo(j); } catch (_) {}
+      const linhas = l.sort((a, b) => a.tpl.TemplateName.localeCompare(b.tpl.TemplateName)).map(x => op(x.id, `${nomeEquip(x)} de ${+x.tpl.StrengthenMax || 0}${encaixeLivre(x) ? ' · encaixe livre' : ''}${x.isLock ? ' · travado' : ''}`, at)).join('');
+      return `<div class="campo" style="display:block"><div style="margin-bottom:5px">${esc(j.jogador.apelido || '#' + id)}</div><select data-cicloequip="${id}" style="width:100%;max-width:none">${op('auto', 'Automático (o mais barato)', at)}${linhas}${at !== 'auto' && !l.some(x => x.id === +at) ? op(at, 'O escolhido saiu da mochila', at) : ''}</select></div>`; }).join('') || '<p style="margin:8px 0 0">Entre em uma conta para escolher.</p>'}</div>`;
+  }
+  function blocoCiclo() {
+    const est = 'width:76px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit';
+    const op = (v, t, a) => `<option value="${v}" ${a === v ? 'selected' : ''}>${t}</option>`;
+    return barraConta() + `<div class="card"><h3>O que fazer em cada missão</h3><button class="btn" data-ciclotudo style="width:100%;margin:2px 0 6px">Marcar todas como Fazer</button><small style="color:var(--mut)">liga também as poções de energia e a dispensa de soldados da reserva · gasta ouro, energia e soldados · menos o sacrifício de Einherjar</small>${TIPOS_CICLO.map(([t, nome, sub, sabe, pad]) => { const v = vc('ciclo_' + t) || pad, a = v === 'fazer' && !sabe ? 'parar' : v;
+      return `<div class="campo"><div>${nome}${marca('ciclo_' + t)}<br><small style="color:var(--mut)">${sub}</small></div><select data-c="ciclo_${t}">${sabe ? op('fazer', 'Fazer', a) : ''}${op('pagar', 'Pular (10 ◆)', a)}${op('parar', 'Parar e avisar', a)}</select></div>`; }).join('')}</div>
+      ${blocoEquipCiclo()}<div class="card"><h3>Limites</h3><div class="campo"><div>Quantas missões${marca('cicloVezes')}<br><small style="color:var(--mut)">0 = até completar as 200 da semana</small></div><input data-c="cicloVezes" type="number" min="0" max="200" value="${Math.min(200, Math.max(0, +vc('cicloVezes') || 0))}" style="${est}"></div>
+      <div class="campo"><div>Máximo de diamantes por dia${marca('cicloPagarMax')}<br><small style="color:var(--mut)">só vinculado, 10 por missão pulada · não usa diamante comum${!(+vc('cicloPagarMax') > 0) && [...TIPOS_CICLO.map(x => 'ciclo_' + x[0]), 'cicloSeFalhar'].some(k => vc(k) === 'pagar') ? ' · <b style="color:#f6c75e">com 0 ele não pula nenhuma</b>' : ''}</small></div><input data-c="cicloPagarMax" type="number" min="0" step="10" value="${Math.max(0, +vc('cicloPagarMax') || 0)}" style="${est}"></div>
+      <div class="campo"><div>Se não conseguir fazer uma${marca('cicloSeFalhar')}<br><small style="color:var(--mut)">ex.: sem energia ou sem o item</small></div><select data-c="cicloSeFalhar">${op('parar', 'Parar e avisar', vc('cicloSeFalhar'))}${op('pagar', 'Pular (10 ◆)', vc('cicloSeFalhar'))}</select></div>
+      ${sw('cicloPocao', 'Usar poção de energia da mochila', 'quando faltar energia para os monstros da campanha · até 600 por dia')}${sw('cicloDispensar', 'Dispensar reservas para tributar tropas', 'só com a população cheia · dispensa da maior reserva do castelo o que faltar, nunca o tipo que está no seu exército · não tem volta')}${sw('cicloNasDiarias', 'Usar estas escolhas nas Diárias', 'desligado, as Diárias continuam pulando 5 missões com diamante vinculado')}</div>`;
+  }
+
   // Reino do Céu e guilda: Arena dos Einherjars, Expedição de Einherjar, Caminho do Céu e Reino dos Mimos.
   // Gravado no jogo em 26/12/2026; usa os mesmos pedidos das janelas do jogo.
   // =====================================================================
@@ -2466,7 +2928,7 @@
       ['Missões de ciclo', 'ciclo', () => true, etapaCiclo, [56]],
       ['Labirinto', 'labirinto', () => !!j.torre && (j.torre.info(0).maxIndex | 0) > 0, c2 => etapaTorre(c2, 0), [23]],
       ['Abismo', 'abismo', () => !!j.torre && (j.torre.info(1).maxIndex | 0) > 0, c2 => etapaTorre(c2, 1)],
-      ['Guilda (contribuição, bênção, eremitério)', 'guilda', () => temGuilda(j), etapaGuilda, [12, 59]],
+      ['Guilda (contribuição e bênção)', 'guilda', () => temGuilda(j), etapaGuilda],
       ['Campanha da guilda', 'campGuilda', () => temGuilda(j), etapaCampanhaGuilda],
       ['Loja da guilda', null, () => temGuilda(j) && querLojaGuilda(c), etapaLojaGuilda],
       ['Arena dos Einherjars', null, () => (j.jogador.nivel | 0) >= 50 && !!j.torneioFadas, etapaArenaEin],
@@ -3141,6 +3603,7 @@
     return (/\d+:\d+,\d+:\d+/.test(txt) ? txt : padrao).split('|').some(p => { const [a, b] = p.split(','); if (!a || !b) return false; const i = min(a); let f = min(b); if (f <= i) f += 1440; return [m, m + 1440].some(x => x >= i && x < f - folga); });
   }
   const EVENTOS_AGENDA = [
+    { id: 'eremiterio', nome: 'Eremitério da Guilda', modo: 'eremiterio', sub: 'entra quando o líder da guilda abrir, sobe em uma casa e joga o tabuleiro da memória', aberto: j => temGuilda(j) && eremAberto(j), dentro: j => noEremiterio(j) },
     { id: 'chefao', nome: 'Chefão Global', modo: 'chefao', sub: 'entra na hora em que abre e volta ao castelo quando fecha', aberto: j => !!(j.chefeMundial && j.chefeMundial.aberto()), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
     { id: 'campo', nome: 'Campo de Batalha', modo: 'campo', sub: 'nas horas em que abre, só enquanto houver rodadas com ganhos', aberto: j => janelaCampo(j).aberto && (j.jogador.warFieldCount | 0) > 0, dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
     { id: 'arena', nome: 'Arena', modo: 'pvp', sub: '6h às 8h, 11h às 13h, 19h às 21h e 23h à 1h', aberto: j => dentroDaJanela(j, 'MatchTime', '06:00,08:00|11:00,13:00|19:00,21:00|23:00,01:00', 2), dentro: j => cena(j) === 'batalha' },
@@ -3191,6 +3654,7 @@
           agenda.pedido.set(c.id, Date.now());
           try { if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
         }
+        if (j.eremiterio && marcados.some(e => e.id === 'eremiterio') && Date.now() - (agenda.pedido.get(c.id + 'e') || 0) > 60000) { agenda.pedido.set(c.id + 'e', Date.now()); try { if (temGuilda(j) && !noEremiterio(j)) j.eremiterio.enviar({ acao: 'ver' }); } catch (_) {} }
         for (const e of EVENTOS_AGENDA) {
           const k = c.id + '|' + e.id; let ab = false; try { ab = e.aberto(j); } catch (_) {}
           if (ab) agenda.fechou.delete(k);
@@ -3229,11 +3693,11 @@
     return `<div class="card"><h3>Entrar sozinho nos eventos</h3><p>Deixe o launcher aberto com a conta logada. Quando um evento marcado abrir, o painel avisa 15 segundos antes e entra.</p>${l.length ? agora.join('') : ''}</div>`
       + barraConta() + `<div class="card"><h3>Eventos</h3>${EVENTOS_AGENDA.map(e => sw('ag_' + e.id, e.nome, e.sub)).join('')}</div>
       <div class="card"><h3>Se a conta estiver ocupada</h3>${sw('agInterromper', 'Interromper e voltar depois', 'espera a luta atual acabar, faz o evento e retoma a automação que estava rodando. Desligado: só entra se a conta estiver livre')}
-      <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Chefão, Campo de Batalha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
+      <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Eremitério, Chefão, Campo de Batalha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
   }
 
   // ---------- controle ----------
-  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda, ceu: loopCeu, mimos: loopMimos });
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda, ceu: loopCeu, mimos: loopMimos, ciclo: loopCiclo, eremiterio: loopEremiterio });
   async function iniciar(modo) {
     estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
@@ -3288,6 +3752,7 @@
     campanha: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
     agenda: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"/>',
+    ciclo: '<path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5M9 12l2 2 4-4"/>',
     mimos: '<path d="M3 3h18v18H3z"/><path d="M3 9h6v6h6M15 3v6M9 21v-3M15 15h6"/>',
     ceu: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/><path d="M12 2v2M4 5l1.5 1.5M20 5l-1.5 1.5"/>',
     lojaguilda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M6 14v7h12v-7"/>',
@@ -3312,7 +3777,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['agenda', 'Eventos por horário'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['ceu', 'Reino do Céu'], ['mimos', 'Reino dos Mimos'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['ciclo', 'Missões de ciclo'], ['ceu', 'Reino do Céu'], ['mimos', 'Reino dos Mimos'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -3323,6 +3788,8 @@
     natal: { titulo: 'Equipe de Natal (Caça aos Presentes)', desc: 'Funciona com 1 a 4 contas suas no launcher na mesma equipe (o resto pode ser gente de fora). O líder inicia quando o horário abre; em cada rodada, cada conta descobre a própria cor pelas outras contas do launcher ou por eliminação (1 de cada cor) e vai coletar o presente dela. Para depois de garantir o prêmio do dia.', modo: 'natal' },
     campo: { titulo: 'Campo de Batalha (Pico de Gelo e Fogo)', desc: 'Entra no evento quando ele abre (e entra de novo quando a partida acaba, mesmo sem rodadas com ganhos), vai até a porta da base inimiga e ataca quem aparecer. Se a porta ficar vazia, procura inimigos pelo mapa e depois volta. Morreu: espera renascer na base (15 s) e volta para a porta. Conta vitórias e derrotas das lutas e das partidas.', modo: 'campo' },
     ceu: { titulo: 'Reino do Céu', desc: 'Faz em sequência o que estiver marcado abaixo: Arena dos Einherjars, Expedição de Einherjar e Caminho do Céu. Volta ao castelo no fim. Também roda junto com as Diárias.', modo: 'ceu' },
+    eremiterio: { titulo: 'Eremitério da Guilda', desc: 'Entra quando o líder abre, sobe em uma casa e joga o tabuleiro da memória até o fim.', modo: 'eremiterio' },
+    ciclo: { titulo: 'Missões de ciclo', desc: 'Faz as missões de ciclo sozinho: anda até os NPCs, coleta, luta na ilha, joga os minijogos e entrega. Você escolhe abaixo quais fazer, quais pular com diamante vinculado e em quais parar.', modo: 'ciclo' },
     mimos: { titulo: 'Reino dos Mimos', desc: 'Usa as tentativas grátis do dia na guilda, em alvos aleatórios que ainda não estão em 100%. Nunca compra tentativas. Também roda junto com as Diárias.', modo: 'mimos' },
     lojaguilda: { titulo: 'Loja da guilda', desc: 'Compra os itens que você escolher abaixo com a contribuição da guilda, até a quantidade do dia. O que já foi comprado hoje é descontado.', modo: 'lojaguilda' },
     fazenda: { titulo: 'Fazenda', desc: 'Colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) enquanto o servidor deixar no dia.', modo: 'fazenda' },
@@ -3561,7 +4028,7 @@
   function blocoContas(modo) {
     const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '', ceu: '', mimos: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ eremiterio: '', ciclo: p.v + ' missão(ões)', arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '', ceu: '', mimos: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -3792,7 +4259,7 @@
   function blocoDiarias() {
     const v = String(vc('multiMapa') || 'auto');
     const op = (val, t) => `<option value="${val}" ${v === String(val) ? 'selected' : ''}>${esc(t)}</option>`;
-    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição, bênção, eremitério)', campGuilda: 'Campanha da guilda', lojaGuilda: 'Loja da guilda (itens escolhidos)', arenaEin: 'Arena dos Einherjars', expedicao: 'Expedição de Einherjar', caminhoCeu: 'Caminho do Céu', mimos: 'Reino dos Mimos', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
+    const nomes = { bar: 'Bar da Fantasia', arredores: 'Arredores', campanha: 'Campanha (energia)', recompensa: 'Missões de recompensa', ciclo: 'Missões de ciclo', labirinto: 'Labirinto', abismo: 'Abismo', guilda: 'Guilda (contribuição e bênção)', campGuilda: 'Campanha da guilda', lojaGuilda: 'Loja da guilda (itens escolhidos)', arenaEin: 'Arena dos Einherjars', expedicao: 'Expedição de Einherjar', caminhoCeu: 'Caminho do Céu', mimos: 'Reino dos Mimos', multi: 'Multiplayer (Portal dos Heróis)', gloria: 'Caminho da Glória', planos: 'Planos: 1 julgamento', fazenda: 'Fazenda', chefao: 'Chefão Global' };
     const marcas = DIARIAS_IDS.map(id => { const on = vc('diaria_' + id) !== false; return `<label class="chip" style="cursor:pointer"><input type="checkbox" data-c="diaria_${id}" ${on ? 'checked' : ''} style="accent-color:#f6c75e">${esc(nomes[id] || id)}${marca('diaria_' + id)}</label>`; }).join('');
     return barraConta() + `<div class="card"><h3>O que rodar nas Diárias</h3>
       <p style="margin:0 0 8px"><small style="color:var(--mut)">Desmarque o que não quer que a automação faça. Vale por conta, como as outras opções.</small></p>
@@ -3855,7 +4322,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'ciclo' ? blocoCiclo() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
@@ -3877,6 +4344,12 @@
     else if (ac === 'recarregarAtu') aplicarAtualizacao();
     else if (ac === 'baixarLauncher') { if (APP && APP.baixarLauncher) APP.baixarLauncher(); }
     else if (ac === 'modoBolsa') { if (APP && APP.modoBolsa) { fecharPainelSeCelular(); APP.modoBolsa(true); } }
+  });
+  corpo.addEventListener('click', e => {
+    if (!e.target.closest('[data-ciclotudo]')) return;
+    const alvo = editConta != null ? (cfg.porConta[editConta] = cfg.porConta[editConta] || {}) : cfg;
+    for (const [t, , , sabe] of TIPOS_CICLO) if (sabe) alvo['ciclo_' + t] = 'fazer';
+    alvo.cicloPocao = true; alvo.cicloDispensar = true; salvarCfg(); renderizar(); toast('Marcadas como Fazer. Para não parar na carta do Homem Misterioso (bug do jogo), deixe ela em Pular.');
   });
   corpo.addEventListener('click', async e => {
     const b = e.target.closest('[data-iniciar],[data-parar],[data-minas],[data-coletar],[data-limparhist],[data-limparcampo],[data-listar],[data-recarregar],[data-remover],[data-trocar],[data-pasta],[data-fcastelo],[data-fbatalha],[data-resetconta]'); if (!b) return;
@@ -3918,6 +4391,7 @@
     }
     if (e.target.dataset && 'atu' in e.target.dataset) { APP && APP.autoAtualizar && APP.autoAtualizar(e.target.checked); toast(e.target.checked ? 'Atualização automática ligada.' : 'Atualização automática desligada.'); return; }
     if (e.target.dataset && 'editconta' in e.target.dataset) { editConta = e.target.value === '' ? null : +e.target.value; renderizar(); return; }
+    if (e.target.dataset && e.target.dataset.cicloequip) { (cfg.cicloEquip = cfg.cicloEquip || {})[e.target.dataset.cicloequip] = e.target.value; salvarCfg(); toast('Equipamento salvo para esta conta.'); return; }
     const k = e.target.dataset.c; if (!k) return;
     const v = e.target.value; const val = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'INPUT' ? v : (v !== '' && !isNaN(+v) ? +v : v);
     if (editConta != null && POR_CONTA.has(k)) {
@@ -3925,7 +4399,7 @@
       salvarCfg(); toast('Salvo só para esta conta.'); renderizar(); return;
     }
     cfg[k] = val;
-    if (/^lojaG/.test(k)) renderizar();
+    if (/^lojaG|^ciclo/.test(k)) renderizar();
     salvarCfg(); aplicarVelocidade(); toast(POR_CONTA.has(k) ? 'Padrão salvo (contas com ajuste próprio não mudam).' : 'Configuração salva.');
   });
 
