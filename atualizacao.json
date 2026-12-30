@@ -1,10 +1,10 @@
 {
   "painel": {
-    "versao": "1.18.25",
+    "versao": "1.18.29",
     "requer": "1.17.0",
     "arquivo": "src/painel.js",
-    "sha256": "40551aff94f939c68032753c94d598a727c8d26fb91d312bccb6d58bf49c1418",
-    "novidades": ""
+    "sha256": "485465548be09b05c7fe525716dcbc642ba574e186dd02970f7287f4d1c873da",
+    "novidades": "Missões de ciclo automáticas, coleta na Ilha dos Einherjars, Proteção da Ilha e Eremitério da Guilda."
   },
   "launcher": {
     "versao": "1.18.7",

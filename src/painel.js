@@ -659,12 +659,12 @@
 
   // ---------- Campanha (varredura automática) ----------
   // 8528 (1,1,cid,n) inicia · (1,2,…,payType) acelera · (1,3) pede resultado · (1,4) fecha. 20 de energia por rodada.
-  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, ag_eremiterio: false, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
+  const cfg = Object.assign({ campanha: 1101, fps: 60, lutaRapida: false, protetor: false, autoLuta: true, chefeModo: 'auto', chefeTeclas: '', chefeTeclasPet: '', chefeAntesDespertar: '4', chefeRenascer: false, estiloCritico: 'vermelho', danoNormalClassico: false, contribuicaoOuro: 0, particulas: true, dividirPvp: true, reconectar: true, aberturaPvp: true, aberturaTeclas: 'z, 4', planosTipo: 'medio', planosElite: true, planosTeclas: '', planosVoltaRapida: true, natalIdas: 2, pvpUmaPorVez: true, multiMapa: 'auto', multiRepetirMapa: 'auto', multiVezes: 0, arredoresModo: 'jogo', arredoresMobs: true, arredoresMobsMeta: 10, fazendaAjudar: true, campoEspera: 3, campoRepetir: true, mimosDif: 1, ceuCompras: 0, ceuDiamante: false, expedAcelerar: false, ceu_arenaEin: true, ceu_expedicao: true, ceu_caminhoCeu: true, coletarOnline: true, minasAviso: true, cicloVezes: 0, cicloPagarMax: 0, cicloSeFalhar: 'parar', cicloPocao: false, cicloDispensar: false, cicloNasDiarias: false, agInterromper: true, ag_eremiterio: false, ag_ilha: false, ilhaPiso: 1, ilhaVezes: 0, ilhaEvMedio: true, ilhaEvAvancado: true, ilhaEvLider: true, ag_chefao: false, ag_campo: false, ag_arena: false, ag_coliseu: false },
     JSON.parse(localStorage.getItem('painelLR_cfg') || '{}'));
   const salvarCfg = () => localStorage.setItem('painelLR_cfg', JSON.stringify(cfg));
   // Configurações por conta: cada conta pode sobrescrever estas chaves; o que não tiver valor próprio usa o padrão (cfg).
   const DIARIAS_IDS = ['bar', 'arredores', 'campanha', 'recompensa', 'ciclo', 'labirinto', 'abismo', 'guilda', 'campGuilda', 'lojaGuilda', 'arenaEin', 'expedicao', 'caminhoCeu', 'mimos', 'multi', 'gloria', 'planos', 'fazenda', 'chefao'];
-  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'ag_eremiterio', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
+  const POR_CONTA = new Set(['campanha', 'protetor', 'autoLuta', 'chefeModo', 'chefeTeclas', 'chefeTeclasPet', 'chefeAntesDespertar', 'chefeRenascer', 'contribuicaoOuro', 'aberturaPvp', 'aberturaTeclas', 'planosTipo', 'planosElite', 'planosTeclas', 'planosVoltaRapida', 'natalIdas', 'multiMapa', 'multiRepetirMapa', 'multiVezes', 'arredoresModo', 'arredoresMobs', 'arredoresMobsMeta', 'fazendaAjudar', 'campoEspera', 'campoRepetir', ...DIARIAS_IDS.map(x => 'diaria_' + x), 'lojaGReserva', 'cicloVezes', 'cicloPagarMax', 'cicloSeFalhar', 'cicloPocao', 'cicloDispensar', 'cicloNasDiarias', ...[1, 2, 3, 4, 6, 9, 12, 15, 16, 17, 18, 19, 20, 160].map(x => 'ciclo_' + x), 'mimosDif', 'ceuCompras', 'ceuDiamante', 'expedAcelerar', 'ceu_arenaEin', 'ceu_expedicao', 'ceu_caminhoCeu', 'agInterromper', 'ag_eremiterio', 'ag_ilha', 'ilhaPiso', 'ilhaVezes', 'ilhaEvMedio', 'ilhaEvAvancado', 'ilhaEvLider', 'ag_chefao', 'ag_campo', 'ag_arena', 'ag_coliseu', ...[20014, 20053, 20054, 20055, 20056, 20057, 20058, 20059, 20047, 20048, 20049, 20050, 20051, 20052, 20010, 20038, 20039].map(x => 'lojaG_' + x)]);
   cfg.porConta = cfg.porConta || {};
   const idDe = c => c == null ? null : typeof c === 'object' ? (c.id != null ? c.id : c.jogador && c.jogador.id) : c;
   function cc(c, k) {   // valor da configuração k para a conta c (objeto conta, jogo ou id)
@@ -886,17 +886,16 @@
   // =====================================================================
   // o que aparece na tela é só a versão principal (1.18); o terceiro número existe para o launcher saber que há painel novo
   const vCurta = v => String(v || '').split('.').slice(0, 2).join('.');
-  const NOVIDADES = { versao: '1.18.12', itens: [
-    ['Eventos por horário', 'Marque os eventos na nova aba e o painel entra sozinho quando abrirem: Chefão Global, Campo de Batalha, Arena e Coliseu. Vem tudo desligado.'],
-    ['Correção importante', 'Sequências de skills e a ressurreição do Chefão agora só agem com a automação ligada. Jogando à mão, o painel não interfere.'],
-    ['Reino do Céu automático', 'Nova aba com Arena dos Einherjars (sempre contra o mais fraco), Expedição de Einherjar e Caminho do Céu com os chefes. Também entram nas Diárias.'],
-    ['Reino dos Mimos', 'Usa as tentativas grátis da guilda em alvos que ainda não estão em 100%. Tem aba própria, onde você escolhe a dificuldade, e também entra nas Diárias.'],
-    ['Pacotes online', 'O Pacote Online e o baú ao lado do personagem são coletados sozinhos quando a contagem acaba. Dá para desligar em Configurações.'],
-    ['Planos gastando menos energia', 'O protetor é procurado só perto do castelo e a busca vai direto para onde cada transmissor costuma aparecer.'],
-    ['Launcher que se atualiza', 'A partir da 1.18.7, o próprio launcher baixa a versão nova e troca sozinho ao clicar em Reiniciar o launcher.'],
+  const NOVIDADES = { versao: '1.18.29', itens: [
+    ['Missões de ciclo automáticas', 'Nova aba: mata os monstros da ilha, coleta, entrega cartas, joga o Mata-Rato e o QTE, tributa, fortalece e insere gema. Você escolhe em cada missão: fazer, pular ou parar. As que gastam ouro, energia ou soldados vêm em parar.'],
+    ['Ilha dos Einherjars', 'Nova aba: escolha o piso e o painel fica coletando os monstros para juntar essências de Einherjar.'],
+    ['Proteção da Ilha', 'Faz o evento dos Einherjars violentos: 20 médios, 10 avançados e o líder. Pode entrar sozinho quando abrir, é só ligar.'],
+    ['Eremitério da Guilda', 'Entra quando o líder da guilda abrir e joga o tabuleiro da memória. Fica em Eventos por horário e vem desligado.'],
+    ['Aviso das minas de diamante', 'Quando o tempo da mina chega a zero, aparece um aviso que só some quando você confirmar.'],
+    ['Correções', 'A Expedição de Einherjar agora começa o dia sozinha, e o Bot de Planos só luta quando o monstro está no único caminho.'],
   ] };
   function mostrarNovidades(forcar) {
-    try { if (!forcar && [NOVIDADES.versao, '1.18.13'].includes(localStorage.painelLR_novidades)) return; } catch (_) { return; }
+    try { if (!forcar && localStorage.painelLR_novidades === NOVIDADES.versao) return; } catch (_) { return; }
     if (document.getElementById('lr-novidades')) return;
     const fundo = document.createElement('div'); fundo.id = 'lr-novidades';
     fundo.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font:14px/1.45 "Segoe UI",system-ui,sans-serif';
@@ -2362,10 +2361,36 @@
   }
   // barra de coleta aberta? (cada mapa guarda em um lugar: ilha, campanha ou Reino do Céu)
   const coletandoAgora = z => !!z._coleta || !!(z.evento && z.evento._coleta) || !!(z.coletaCeu && z.coletaCeu.ativa);
+  // Monstro comum da ilha: do mesmo tipo do monstro de referência do piso (o nó que as missões de ciclo usam).
+  // Esse tipo pode ser o mesmo dos NPCs, então, se a referência tem o elemento no nome ("[Água] Íris"), só vale quem também tem.
+  const comElemento = n => /^\s*(<[^>]*>\s*)*\[/.test(String(n.nome || ''));
+  const monstroIlha = (n, ref) => ref ? n.tipo === ref.tipo && (!ref.elem || comElemento(n)) : [42, 66].includes(n.tipo | 0) || comElemento(n);
+  const refIlha = (j, alvo, antes) => { const n = noDoMapa(j, alvo); return n ? { tipo: n.tipo, elem: comElemento(n) } : antes; };
+  const daParaIr = (z, no) => comoChegar(z, no) !== null;
+  const violento = n => /violent/i.test(String(n.nome || ''));   // só existem durante a Proteção da Ilha e são mais fortes
+  // vai até um monstro da ilha e acompanha até dar em alguma coisa: luta aberta, coleta contada, ou nada. contou() = já valeu; pronta() = não precisa de mais
+  async function pegarDaIlha(j, m, no, ativo, contou, pronta) {
+    const z = j.cena, eu = z.proprio; let lutou = false, coletou = 0, fimColeta = 0, parado = 0, repetiu = false, andou = false, saiu = false;
+    irAoNo(z, no);
+    for (const t0 = Date.now(); ativo() && Date.now() - t0 < 40000; await dorme(80)) {
+      if (cena(j) === 'batalha') { lutou = true; break; }
+      if (cena(j) === 'campanha' && (j.cena.mapaId | 0) !== m) { saiu = true; break; }              // foi parar em outro piso
+      if (j.cena !== z || eu.lutando) continue;                                                  // entrando na batalha
+      const agora2 = Date.now(), barra = coletandoAgora(z); if (barra) { coletou = agora2; fimColeta = 0; continue; }
+      if (coletou && !fimColeta) fimColeta = agora2;
+      if (contou()) { if (pronta() || agora2 - (fimColeta || t0) > 250) break; continue; }    // contou sem luta
+      if (no.state !== 1 && !coletou && Math.hypot((eu.lx ?? eu.x) - no.x, (eu.ly ?? eu.y) - no.y) > 160) break;   // outro jogador pegou antes
+      if (fimColeta) { if (agora2 - fimColeta > (no.state !== 1 ? 2500 : 1500)) break; continue; }  // coletou: dá um instante para a batalha abrir
+      if (!eu.parado) { parado = 0; andou = true; continue; }
+      if (!parado) parado = agora2;
+      if (agora2 - parado > (andou ? 1200 : 500)) { if (repetiu || no.state !== 1) break; repetiu = true; parado = 0; irAoNo(z, no); }   // o clique não pegou: clica mais uma vez e, se nada, vai em outro
+    }
+    return { lutou, saiu, coletou: !!coletou, sumiu: no.state !== 1 };
+  }
   // Monstros da ilha: alguns viram batalha, outros contam só com a coleta. Reage na hora: contou, sumiu ou foi pego por outro → próximo
   async function cicloIlha(c, r, ativo) {
     const cond = r.temp.conditionList[0], [m, alvo] = mapaDe(cond.Para4), fez = () => (r.info ? r.info.cond[0] | 0 : 0), pronta = () => c.jogo.rotina.completa(r);
-    const ruins = new Map(); let semGanho = 0, vazio = 0, contadas = fez(), tipo = 0;
+    const ruins = new Map(); let semGanho = 0, vazio = 0, contadas = fez(), ref = null;
     while (ativo() && !pronta()) {
       const j = c.jogo;
       if (cena(j) === 'batalha') { await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100); continue; }
@@ -2373,28 +2398,15 @@
         if (cena(j) === 'campanha' && (j.cena.mapaId | 0) === m && !j.cena.carregado) { await dorme(100); continue; }   // voltando da luta: o mapa ainda está abrindo
         await viajarCiclo(c, cond.Para4, ativo); continue;
       }
-      const z = j.cena, eu = z.proprio, agora = Date.now(), ref = noDoMapa(j, alvo); if (ref) tipo = ref.tipo;
+      const z = j.cena, eu = z.proprio, agora = Date.now(); ref = refIlha(j, alvo, ref);
       if (eu.estado === 1 || eu.estado === 3) { status(c, 'Ciclo: esperando reviver'); await dorme(500); continue; }
       const px = eu.lx == null ? eu.x : eu.lx, py = eu.ly == null ? eu.y : eu.ly;
       const longe = n => { const v = n.view && !n.view.destroyed ? n.view : n; return Math.hypot(px - v.x, py - v.y); };
-      const no = (z.nos || []).filter(n => (tipo ? n.tipo === tipo : [42, 66].includes(n.tipo)) && n.state === 1 && !(ruins.get(n.id) > agora)).sort((a, b) => longe(a) - longe(b))[0];
+      const no = (z.nos || []).filter(n => monstroIlha(n, ref) && n.state === 1 && !(ruins.get(n.id) > agora)).sort((a, b) => violento(a) - violento(b) || longe(a) - longe(b))[0];
       status(c, `Ciclo: ${cond.CondictionTitle} ${fez()}/${cond.Para2}` + (no ? '' : ' · esperando os monstros voltarem'));
       if (!no) { if (!vazio) vazio = agora; if (agora - vazio > 300000) throw new Error('os monstros da ilha não voltaram'); await dorme(250); continue; }
-      vazio = 0; const antes = fez(); let lutou = false, coletou = 0, fimColeta = 0, parado = 0, repetiu = false, andou = false, saiu = false;
-      if (!irAoNo(z, no)) { ruins.set(no.id, Date.now() + 60000); continue; }
-      for (const t0 = Date.now(); ativo() && Date.now() - t0 < 40000; await dorme(80)) {
-        if (cena(j) === 'batalha') { lutou = true; break; }
-        if (cena(j) === 'campanha' && (j.cena.mapaId | 0) !== m) { saiu = true; break; }              // foi parar em outro piso
-        if (j.cena !== z || eu.lutando) continue;                                                  // entrando na batalha
-        const agora2 = Date.now(), barra = coletandoAgora(z); if (barra) { coletou = agora2; fimColeta = 0; continue; }
-        if (coletou && !fimColeta) fimColeta = agora2;
-        if (fez() > antes) { if (pronta() || agora2 - (fimColeta || t0) > 250) break; continue; }    // contou sem luta
-        if (no.state !== 1 && !coletou && Math.hypot((eu.lx ?? eu.x) - no.x, (eu.ly ?? eu.y) - no.y) > 160) break;   // outro jogador pegou antes
-        if (fimColeta) { if (agora2 - fimColeta > (no.state !== 1 ? 2500 : 1500)) break; continue; }  // coletou: dá um instante para a batalha abrir
-        if (!eu.parado) { parado = 0; andou = true; continue; }
-        if (!parado) parado = agora2;
-        if (agora2 - parado > (andou ? 1200 : 500)) { if (repetiu || no.state !== 1) break; repetiu = true; parado = 0; irAoNo(z, no); }   // o clique não pegou: clica mais uma vez e, se nada, vai em outro
-      }
+      vazio = 0; const antes = fez(); if (!daParaIr(z, no)) { ruins.set(no.id, Date.now() + 60000); continue; }
+      const { lutou, saiu } = await pegarDaIlha(j, m, no, ativo, () => fez() > antes, pronta);
       if (saiu) { ruins.set(no.id, Date.now() + 180000); console.warn('[painelLR] ciclo: caí no portal indo ao monstro', no.id, no.posX, no.posY); continue; }
       if (lutou) {
         await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100);
@@ -2402,6 +2414,120 @@
       } else if (fez() <= antes) ruins.set(no.id, Date.now() + 8000);   // não deu em nada: tenta outro e volta neste depois
       contadas = fez();
     }
+  }
+
+  // =====================================================================
+  // Ilha dos Einherjars: coleta livre no piso escolhido e o evento Proteção da Ilha (1h, 4h, 7h... até 22h, com cotas diárias de 20 médios, 10 avançados e 1 líder)
+  // =====================================================================
+  const ESSENCIAS = new Set([3101011, 3101021, 3101031, 3101041, 3101051, 3101061, 3101071, 3101081, 2100025]);
+  const contarEssencias = j => { let n = 0; try { for (const it of j.mochila.itens.values()) if (ESSENCIAS.has(it.templateId) && !(it.objectId | 0)) n += it.count | 0; } catch (_) {} return n; };
+  const ouvirLuta = j => { const o = { res: null }; o.off = j.socket.ao(4103, pk => { try { o.res = pk.msg.int(1); } catch (_) {} }); return o; };   // 2 = derrota
+  const distNo = (eu, n) => { const v = n.view && !n.view.destroyed ? n.view : n; return Math.hypot((eu.lx ?? eu.x) - v.x, (eu.ly ?? eu.y) - v.y); };
+  // devolve true quando a tela está pronta para escolher um monstro no mapa m
+  async function prontoNaIlha(c, m, ativo, rot) {
+    const j = c.jogo;
+    if (cena(j) === 'batalha') { await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100); return false; }
+    if (!noMapa(j, m)) {
+      if (cena(j) === 'campanha' && (j.cena.mapaId | 0) === m && !j.cena.carregado) { await dorme(100); return false; }
+      status(c, rot + ': indo até o piso'); await viajarCiclo(c, m + ',0', ativo); return false;
+    }
+    const e = j.cena.proprio.estado; if (e === 1 || e === 3) { status(c, rot + ': esperando reviver'); await dorme(500); return false; }
+    return true;
+  }
+  async function coletarIlha(c, ativo) {
+    if ((c.jogo.jogador.nivel | 0) < 50) throw new Error('a ilha libera no nível 50');
+    const piso = Math.min(4, Math.max(1, +cc(c, 'ilhaPiso') || 1)), m = 20000 + piso, meta = Math.max(0, +cc(c, 'ilhaVezes') || 0), rot = `Ilha, ${piso}º piso`;
+    const luta = ouvirLuta(c.jogo), ruins = new Map(), ess0 = contarEssencias(c.jogo); let feitos = 0, derrotas = 0, ref = null, vazio = 0;
+    const resumo = () => `${feitos} monstro(s) · ${Math.max(0, contarEssencias(c.jogo) - ess0)} essência(s)`;
+    try {
+      while (ativo() && (!meta || feitos < meta)) {
+        if (!await prontoNaIlha(c, m, ativo, rot)) continue;
+        const j = c.jogo, z = j.cena, agora = Date.now();
+        ref = refIlha(j, m * 100 + 4, ref);   // o mesmo monstro que as missões de ciclo usam de referência em cada piso
+        const no = (z.nos || []).filter(n => monstroIlha(n, ref) && n.state === 1 && !violento(n) && !(ruins.get(n.id) > agora)).sort((a, b) => distNo(z.proprio, a) - distNo(z.proprio, b))[0];
+        if (no) vazio = 0; else if (!vazio) vazio = agora;
+        // 30 s sem achar nada: mostra o que o mapa tem, para dar para descobrir o motivo
+        const pista = !no && agora - vazio > 30000 ? ' · mapa: ' + Object.entries((z.nos || []).reduce((o, n) => { const k = n.tipo + '/' + n.state; o[k] = (o[k] || 0) + 1; return o; }, {})).map(([k, v]) => k + '×' + v).join(' ') : '';
+        status(c, no ? `${rot}: ${resumo()}` : `${pista ? pista.slice(3) + ' · ' : ''}${rot}: esperando os monstros voltarem · ${resumo()}`);
+        if (!no) { await dorme(300); continue; }
+        if (!daParaIr(z, no)) { ruins.set(no.id, agora + 60000); continue; }
+        const antes = contarEssencias(j); luta.res = null;
+        const r = await pegarDaIlha(j, m, no, ativo, () => contarEssencias(j) > antes, () => false);
+        if (r.saiu) { ruins.set(no.id, Date.now() + 180000); continue; }
+        if (r.lutou) {
+          await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100); if (cena(j) === 'batalha') break;
+          if (luta.res === 2) { ruins.set(no.id, Date.now() + 60000); if (++derrotas >= 4) throw new Error('perdi 4 lutas seguidas neste piso, escolha um piso mais fácil'); continue; }
+          derrotas = 0; feitos++;
+        } else if (contarEssencias(j) > antes || (r.coletou && r.sumiu)) feitos++;
+        else ruins.set(no.id, Date.now() + 8000);
+        placar(c).v = feitos;
+      }
+      return resumo();
+    } finally { try { luta.off && luta.off(); } catch (_) {} }
+  }
+  async function loopIlha(c, ativo) {
+    try { const s = await coletarIlha(c, ativo); if (ativo()) status(c, 'Concluído: ' + s); } catch (e) { console.warn('[painelLR] ilha', c.nome, e); status(c, 'Ilha: ' + (e.message || e)); }
+    if (ativo()) await irCastelo(c.jogo);
+  }
+
+  // ---- Proteção da Ilha: o estado vem do pacote 4686, guardado pelo próprio jogo em "defesa"
+  const defesaAberta = d => !!(d && d.isOpen && d.mapId && !(d.leftTime > 0 && Date.now() > d.recebidoEm + d.leftTime));
+  const CHAVES_DEFESA = ['ilhaEvMedio', 'ilhaEvAvancado', 'ilhaEvLider'];
+  const faltaDefesa = (c, d, i) => cc(c, CHAVES_DEFESA[i]) !== false && (d.countArr[i] | 0) < (d.maxCountArr[i] | 0);
+  const defesaVale = (c, d) => defesaAberta(d) && [0, 1, 2].some(i => faltaDefesa(c, d, i));
+  // 0 médio · 1 avançado · 2 líder · -1 não é do evento
+  function classeDefesa(n, d) {
+    const t = String(n.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/violent/.test(t)) return /avanc/.test(t) ? 1 : /medi/.test(t) ? 0 : 2;
+    if ((n.tipo === 61 && String(n.param4) === '3') || /\blider\b/.test(t)) return 2;
+    if (d.heroId && (n.heroTemplateId | 0) === (d.heroId | 0)) return 2;   // o jogo informa qual Einherjar é o líder desta vez
+    return -1;
+  }
+  async function jogarDefesaIlha(c, ativo) {
+    const j = c.jogo; if ((j.jogador.nivel | 0) < 50) throw new Error('libera no nível 50');
+    const d = (await importar(c, 'eventos_mapa/fadas.js')).defesa; if (!d) throw new Error('não consegui ler o estado do evento');
+    if (!defesaAberta(d)) throw new Error('o evento está fechado. Abre à 1h, 4h, 7h, 10h, 13h, 16h, 19h e 22h');
+    const NOMES = ['médio', 'avançado', 'líder'], perdas = [0, 0, 0], ruins = new Map(), luta = ouvirLuta(j); let avisou = false, semLuta = 0, cobrou = false;
+    const quer = i => faltaDefesa(c, d, i) && perdas[i] < 3, conta = () => d.countArr.map((v, i) => `${v | 0}/${d.maxCountArr[i]}`).join(' · ');
+    const alerta = j.alerta, eraProprio = Object.prototype.hasOwnProperty.call(j, 'alerta');
+    try {
+      while (ativo() && defesaAberta(d) && [0, 1, 2].some(quer)) {
+        const m = d.mapId; if (!await prontoNaIlha(c, m, () => ativo() && defesaAberta(d), 'Proteção da Ilha')) continue;
+        const z = j.cena, agora = Date.now(), eu = z.proprio, vivos = (z.nos || []).filter(n => !(ruins.get(n.id) > agora)).map(n => [n, classeDefesa(n, d)]).filter(([n, k]) => k >= 0 && n.state === 1);
+        const perto = f => vivos.filter(([, k]) => f(k)).sort((a, b) => distNo(eu, a[0]) - distNo(eu, b[0]))[0];
+        // líder primeiro; depois os que ainda dão prêmio; por fim qualquer um, só para encher a barra e chamar o líder
+        const alvo = (quer(2) && perto(k => k === 2)) || perto(k => k < 2 && quer(k)) || (quer(2) && perto(k => k < 2 && perdas[k] < 3));
+        status(c, `Proteção da Ilha: ${conta()} · barra ${d.ragePoint}/${d.maxRage}` + (alvo ? '' : ' · esperando aparecerem'));
+        if (!alvo) { if (quer(2) && d.ragePoint >= d.maxRage && !avisou) { avisou = true; console.info('[painelLR] líder não achado', d.heroId, JSON.stringify((z.nos || []).map(n => [n.id, n.nome, n.tipo, n.sonType, n.state, n.param4]))); } await dorme(300); continue; }
+        const [no, k] = alvo; if (!daParaIr(z, no)) { ruins.set(no.id, agora + 60000); continue; }
+        const antes = d.countArr[k] | 0; luta.res = null;
+        // o jogo pode perguntar se quer mesmo enfrentar o líder; pergunta que fale em pagar continua indo para a tela
+        if (k === 2) j.alerta = function (t, x, cb, ...r) { if (typeof cb === 'function' && !/diamante|ouro|comprar/i.test(t + ' ' + x)) { setTimeout(() => cb(true), 300); return null; } cobrou = true; return alerta.call(j, t, x, cb, ...r); };
+        let r; try { r = await pegarDaIlha(j, m, no, ativo, () => (d.countArr[k] | 0) > antes, () => false); } finally { if (k === 2) { if (eraProprio) j.alerta = alerta; else delete j.alerta; } }
+        if (r.saiu) { ruins.set(no.id, Date.now() + 180000); continue; }
+        if (r.lutou) {
+          await espereSe(() => cena(j) !== 'batalha' || !ativo(), 300000, 100); if (cena(j) === 'batalha') break;
+          await espereSe(() => (d.countArr[k] | 0) > antes, 700, 100);
+          if (k === 2 && (d.countArr[2] | 0) <= antes && luta.res !== 2) { ruins.set(no.id, Date.now() + 600000); if (++semLuta >= 8) perdas[2] = 3; }   // venceu, mas não era o líder
+          else if ((d.countArr[k] | 0) > antes || luta.res !== 2) { perdas[k] = 0; placar(c).v++; }
+          else { ruins.set(no.id, Date.now() + 15000); if (++perdas[k] >= 3) toast(`${c.nome}: perdi 3 lutas seguidas contra o Einherjar ${NOMES[k]}, vou deixar ele de lado.`); }
+        } else if ((d.countArr[k] | 0) > antes) placar(c).v++;
+        else { ruins.set(no.id, Date.now() + 8000); if (k === 2 && (cobrou || ++semLuta >= 8)) { perdas[2] = 3; toast(`${c.nome}: não consegui abrir a luta com o líder, faça essa à mão.`); } }
+      }
+      const forte = NOMES.filter((_, i) => perdas[i] >= 3 && faltaDefesa(c, d, i));
+      return `${conta()}` + (forte.length ? ` · sem conseguir: ${forte.join(', ')}` : ![0, 1, 2].some(i => faltaDefesa(c, d, i)) ? ' · prêmios do dia completos' : !defesaAberta(d) ? ' · o evento fechou' : '');
+    } finally { try { luta.off && luta.off(); } catch (_) {} }
+  }
+  async function loopDefesaIlha(c, ativo) {
+    try { const s = await jogarDefesaIlha(c, ativo); if (ativo()) status(c, 'Proteção da Ilha: ' + s); } catch (e) { console.warn('[painelLR] proteção da ilha', c.nome, e); status(c, 'Proteção da Ilha: ' + (e.message || e)); }
+    if (ativo()) await irCastelo(c.jogo);
+  }
+  function blocoIlha() {
+    const est = 'width:76px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit', p = Math.min(4, Math.max(1, +vc('ilhaPiso') || 1)), a = AUTOMACOES.ilhaEvento, roda = rodandoModo('ilhaEvento');
+    return barraConta() + `<div class="card"><h3>Coleta</h3><div class="campo"><div>Piso${marca('ilhaPiso')}</div><select data-c="ilhaPiso">${[1, 2, 3, 4].map(x => `<option value="${x}" ${x === p ? 'selected' : ''}>${x}º piso</option>`).join('')}</select></div>
+      <div class="campo"><div>Quantos monstros${marca('ilhaVezes')}<br><small style="color:var(--mut)">0 = até você parar</small></div><input data-c="ilhaVezes" type="number" min="0" value="${Math.max(0, +vc('ilhaVezes') || 0)}" style="${est}"></div></div>
+      <div class="card"><h3>${a.titulo}</h3><p>${a.desc}</p><div class="linha">${roda ? `<button class="btn stop" data-parar="ilhaEvento">${svg('stop', 15)} Parar</button>` : `<button class="btn pri" data-iniciar="ilhaEvento">${svg('play', 15)} Fazer agora</button>`}</div>
+      ${sw('ag_ilha', 'Entrar sozinho quando abrir', '1h, 4h, 7h, 10h, 13h, 16h, 19h e 22h · também fica em Eventos por horário')}${sw('ilhaEvMedio', 'Einherjar violento médio', '20 prêmios por dia')}${sw('ilhaEvAvancado', 'Einherjar violento avançado', '10 prêmios por dia · mais forte')}${sw('ilhaEvLider', 'Einherjar líder', '1 prêmio por dia · aparece quando a barra enche · o jogo recomenda ir em equipe')}</div>${[...estado.placar.values()].some(x => x.modo === 'ilhaEvento') ? blocoContas('ilhaEvento') : ''}`;
   }
 
   // minijogos: abre a janela do jogo e joga de verdade, com as regras e o tempo dela
@@ -3606,6 +3732,7 @@
     { id: 'eremiterio', nome: 'Eremitério da Guilda', modo: 'eremiterio', sub: 'entra quando o líder da guilda abrir, sobe em uma casa e joga o tabuleiro da memória', aberto: j => temGuilda(j) && eremAberto(j), dentro: j => noEremiterio(j) },
     { id: 'chefao', nome: 'Chefão Global', modo: 'chefao', sub: 'entra na hora em que abre e volta ao castelo quando fecha', aberto: j => !!(j.chefeMundial && j.chefeMundial.aberto()), dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
     { id: 'campo', nome: 'Campo de Batalha', modo: 'campo', sub: 'nas horas em que abre, só enquanto houver rodadas com ganhos', aberto: j => janelaCampo(j).aberto && (j.jogador.warFieldCount | 0) > 0, dentro: j => ['batalha', 'campanha'].includes(cena(j)) },
+    { id: 'ilha', nome: 'Proteção da Ilha', modo: 'ilhaEvento', sub: '1h, 4h, 7h, 10h, 13h, 16h, 19h e 22h, até completar os prêmios do dia', aberto: j => (j.jogador.nivel | 0) >= 50 && defesaVale(j, j.__lrDefesa), dentro: j => cena(j) === 'batalha' || (cena(j) === 'campanha' && (j.cena.mapaId | 0) > 20000 && (j.cena.mapaId | 0) < 20005) },
     { id: 'arena', nome: 'Arena', modo: 'pvp', sub: '6h às 8h, 11h às 13h, 19h às 21h e 23h à 1h', aberto: j => dentroDaJanela(j, 'MatchTime', '06:00,08:00|11:00,13:00|19:00,21:00|23:00,01:00', 2), dentro: j => cena(j) === 'batalha' },
     { id: 'coliseu', nome: 'Coliseu', modo: 'pvp', sub: '9h às 11h e 21h às 23h', aberto: j => dentroDaJanela(j, 'MatchOfVehicleTime', '09:00,11:00|21:00,23:00', 2), dentro: j => cena(j) === 'batalha' },
   ];
@@ -3655,6 +3782,7 @@
           try { if (j.chefeMundial.pedirEstados) j.chefeMundial.pedirEstados(); } catch (_) {}
         }
         if (j.eremiterio && marcados.some(e => e.id === 'eremiterio') && Date.now() - (agenda.pedido.get(c.id + 'e') || 0) > 60000) { agenda.pedido.set(c.id + 'e', Date.now()); try { if (temGuilda(j) && !noEremiterio(j)) j.eremiterio.enviar({ acao: 'ver' }); } catch (_) {} }
+        if (!j.__lrDefesa && marcados.some(e => e.id === 'ilha')) try { j.__lrDefesa = (await importar(c, 'eventos_mapa/fadas.js')).defesa; } catch (_) {}
         for (const e of EVENTOS_AGENDA) {
           const k = c.id + '|' + e.id; let ab = false; try { ab = e.aberto(j); } catch (_) {}
           if (ab) agenda.fechou.delete(k);
@@ -3693,11 +3821,11 @@
     return `<div class="card"><h3>Entrar sozinho nos eventos</h3><p>Deixe o launcher aberto com a conta logada. Quando um evento marcado abrir, o painel avisa 15 segundos antes e entra.</p>${l.length ? agora.join('') : ''}</div>`
       + barraConta() + `<div class="card"><h3>Eventos</h3>${EVENTOS_AGENDA.map(e => sw('ag_' + e.id, e.nome, e.sub)).join('')}</div>
       <div class="card"><h3>Se a conta estiver ocupada</h3>${sw('agInterromper', 'Interromper e voltar depois', 'espera a luta atual acabar, faz o evento e retoma a automação que estava rodando. Desligado: só entra se a conta estiver livre')}
-      <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Eremitério, Chefão, Campo de Batalha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
+      <p style="margin:6px 0 0"><small style="color:var(--mut)">Se dois abrirem juntos, a ordem é: Eremitério, Chefão, Campo de Batalha, Proteção da Ilha, Arena ou Coliseu. Se você clicar em Parar, ele não entra de novo até a próxima abertura.</small></p></div>`;
   }
 
   // ---------- controle ----------
-  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda, ceu: loopCeu, mimos: loopMimos, ciclo: loopCiclo, eremiterio: loopEremiterio });
+  const LOOPS = () => ({ pvp: loopPvp, chefao: loopChefao, arredores: loopArredores, campanha: loopCampanha, diarias: loopDiarias, planos: loopBotPlanos, natal: loopNatal, multi: loopMultiplayer, fazenda: loopFazenda, campo: loopCampo, lojaguilda: loopLojaGuilda, ceu: loopCeu, mimos: loopMimos, ciclo: loopCiclo, eremiterio: loopEremiterio, ilha: loopIlha, ilhaEvento: loopDefesaIlha });
   async function iniciar(modo) {
     estado.ultimoModo = modo; window.__botParar = false; if (modo === 'diarias') estado.resumo = {};
     const ex = excluidas(modo);
@@ -3753,6 +3881,7 @@
     natal: '<path d="M12 2 5 12h4l-3 5h12l-3-5h4z"/><path d="M12 17v5"/>',
     agenda: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M5 3 2 6M19 3l3 3"/>',
     ciclo: '<path d="M20 12a8 8 0 1 1-2.3-5.7L20 8"/><path d="M20 3v5h-5M9 12l2 2 4-4"/>',
+    ilha: '<path d="M3 19c3-2 6 2 9 0s6 2 9 0"/><path d="M5 15c1-4 4-6 7-6s6 2 7 6"/><path d="M12 9V4M12 4c-2-1-4 0-5 2M12 4c2-1 4 0 5 2"/>',
     mimos: '<path d="M3 3h18v18H3z"/><path d="M3 9h6v6h6M15 3v6M9 21v-3M15 15h6"/>',
     ceu: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/><path d="M12 2v2M4 5l1.5 1.5M20 5l-1.5 1.5"/>',
     lojaguilda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M6 14v7h12v-7"/>',
@@ -3777,7 +3906,7 @@
   // Seções (ordem do trilho) e automações
   const SECOES = [
     ['contas', 'Contas'], ['agenda', 'Eventos por horário'], ['diarias', 'Diárias'], ['pvp', 'Arena e Coliseu'], ['chefao', 'Chefão Global'], ['arredores', 'Arredores'],
-    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['ciclo', 'Missões de ciclo'], ['ceu', 'Reino do Céu'], ['mimos', 'Reino dos Mimos'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
+    ['campanha', 'Campanha'], ['multi', 'Multiplayer'], ['campo', 'Campo de Batalha'], ['fazenda', 'Fazenda'], ['lojaguilda', 'Loja da guilda'], ['ciclo', 'Missões de ciclo'], ['ilha', 'Ilha dos Einherjars'], ['ceu', 'Reino do Céu'], ['mimos', 'Reino dos Mimos'], ['planos', 'Bot de Planos'], ['natal', 'Equipe de Natal'], ['minas', 'Minas dos planos'], ['ganhos', 'Relatório de ganhos'], ['visual', 'Visual'], ['apoio', 'Apoiar'], ['config', 'Configurações'],
   ];
   const AUTOMACOES = {
     diarias: { titulo: 'Diárias completas', desc: 'Bar, arredores, campanha, recompensas, ciclos, labirinto, abismo, guilda, multiplayer, glória, 1 julgamento nos planos, fazenda e chefão — faz só o que estiver disponível.', modo: 'diarias' },
@@ -3790,6 +3919,8 @@
     ceu: { titulo: 'Reino do Céu', desc: 'Faz em sequência o que estiver marcado abaixo: Arena dos Einherjars, Expedição de Einherjar e Caminho do Céu. Volta ao castelo no fim. Também roda junto com as Diárias.', modo: 'ceu' },
     eremiterio: { titulo: 'Eremitério da Guilda', desc: 'Entra quando o líder abre, sobe em uma casa e joga o tabuleiro da memória até o fim.', modo: 'eremiterio' },
     ciclo: { titulo: 'Missões de ciclo', desc: 'Faz as missões de ciclo sozinho: anda até os NPCs, coleta, luta na ilha, joga os minijogos e entrega. Você escolhe abaixo quais fazer, quais pular com diamante vinculado e em quais parar.', modo: 'ciclo' },
+    ilha: { titulo: 'Coletar na Ilha dos Einherjars', desc: 'Vai ao piso escolhido e fica coletando os monstros para juntar as essências de Einherjar. Quando a coleta vira luta, ele luta e segue. Não ataca os violentos do evento.', modo: 'ilha' },
+    ilhaEvento: { titulo: 'Proteção da Ilha', desc: 'Vai ao piso do evento, derrota os Einherjars violentos médios e avançados até completar os prêmios do dia e enfrenta o líder quando ele aparece.', modo: 'ilhaEvento' },
     mimos: { titulo: 'Reino dos Mimos', desc: 'Usa as tentativas grátis do dia na guilda, em alvos aleatórios que ainda não estão em 100%. Nunca compra tentativas. Também roda junto com as Diárias.', modo: 'mimos' },
     lojaguilda: { titulo: 'Loja da guilda', desc: 'Compra os itens que você escolher abaixo com a contribuição da guilda, até a quantidade do dia. O que já foi comprado hoje é descontado.', modo: 'lojaguilda' },
     fazenda: { titulo: 'Fazenda', desc: 'Colhe a sua fazenda e o pasto, rega a árvore dos amigos, colhe deles e ajuda nas terras (reviver plantas mortas, tirar insetos e ervas) enquanto o servidor deixar no dia.', modo: 'fazenda' },
@@ -4028,7 +4159,7 @@
   function blocoContas(modo) {
     const lista = [...estado.placar.values()].filter(p => !modo || p.modo === modo);
     if (!lista.length) return '';
-    const fmt = p => ({ eremiterio: '', ciclo: p.v + ' missão(ões)', arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '', ceu: '', mimos: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
+    const fmt = p => ({ eremiterio: '', ilha: p.v + ' coletado(s)', ilhaEvento: p.v + ' vencido(s)', ciclo: p.v + ' missão(ões)', arredores: p.v + ' explorações', campanha: p.v + ' rodadas', planos: p.v + ' plano(s)', multi: p.v + ' mapa(s)', diarias: '', fazenda: '', campo: '', lojaguilda: '', ceu: '', mimos: '' }[p.modo] ?? (p.v + 'V · ' + p.d + 'D'));
     return `<div class="rot">Contas</div><div class="contas">${lista.map(p => `<div class="conta"><div class="av">${esc((p.nome || '?')[0].toUpperCase())}</div>
       <div><b>${esc(p.nome)}</b><span title="${esc(p.status)}">${esc(p.status || '—')}</span></div>${fmt(p) ? `<div class="badge">${esc(fmt(p))}</div>` : ''}</div>`).join('')}</div>`;
   }
@@ -4322,7 +4453,7 @@
     $('.sub').textContent = modosRodando().length ? 'Rodando: ' + modosRodando().map(m => (AUTOMACOES[m] || {}).titulo || m).join(' · ') : 'Nenhuma automação rodando';
     el.querySelectorAll('.rb[data-s]').forEach(b => { b.classList.toggle('sel', b.dataset.s === secao && !el.classList.contains('fechado')); b.classList.toggle('run', !!(AUTOMACOES[b.dataset.s] && rodandoModo(AUTOMACOES[b.dataset.s].modo))); });
     if (el.classList.contains('fechado') || soTopo) return;
-    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'ciclo' ? blocoCiclo() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
+    corpo.innerHTML = AUTOMACOES[secao] ? renderAutomacao(secao) + (secao === 'pvp' ? blocoFama() + blocoHistorico() : secao === 'chefao' ? blocoChefe() : secao === 'planos' ? blocoPlanos() : secao === 'natal' ? blocoNatal() : secao === 'diarias' ? blocoDiarias() : secao === 'multi' ? blocoMulti() : secao === 'arredores' ? blocoArredores() : secao === 'fazenda' ? blocoFazenda() : secao === 'lojaguilda' ? blocoLojaGuilda() : secao === 'ceu' ? blocoCeu() : secao === 'ciclo' ? blocoCiclo() : secao === 'ilha' ? blocoIlha() : secao === 'mimos' ? blocoMimos() : secao === 'campo' ? blocoCampo() : '') : secao === 'contas' ? renderContas() : secao === 'agenda' ? blocoAgenda() : secao === 'ganhos' ? blocoGanhos() : secao === 'apoio' ? blocoApoio() : secao === 'minas' ? renderMinas() : secao === 'visual' ? renderVisual() : renderConfig();
     if (secao === 'visual') preencherMinis();
     // dimensões reais das imagens (para o editor de visual)
     corpo.querySelectorAll('.img img').forEach(im => im.onload = () => { const s = im.parentElement.querySelector('small'); if (s && !s.dataset.ok) { s.dataset.ok = 1; s.textContent = im.naturalWidth + '×' + im.naturalHeight + ' · ' + s.textContent; } });
@@ -4370,7 +4501,7 @@
     }
     if (b.dataset.fbatalha !== undefined) { const n = +b.dataset.fbatalha; await definirVisual('batalha', n); toast(n ? 'Cenário ' + n + ' nas batalhas.' : 'Batalhas com o fundo original.'); renderizar(); return; }
     if ('pasta' in b.dataset) { APP && APP.abrirPastaTemas(); return; }
-    if (b.dataset.iniciar) { await iniciar(b.dataset.iniciar); toast('Iniciado: ' + AUTOMACOES[secao].titulo); }
+    if (b.dataset.iniciar) { await iniciar(b.dataset.iniciar); toast('Iniciado: ' + (AUTOMACOES[b.dataset.iniciar] || AUTOMACOES[secao]).titulo); }
     else if ('parar' in b.dataset) { const m = b.dataset.parar || null; parar(m); toast(m ? 'Parado: ' + ((AUTOMACOES[m] || {}).titulo || m) : 'Parado.'); }
     else if ('minas' in b.dataset) atualizarMinas();
     else if ('limparcampo' in b.dataset) { if (b.dataset.conf) { histCampo = []; salvarCampo(); toast('Histórico do Campo apagado.'); renderizar(); } else { b.dataset.conf = 1; b.textContent = 'Clique de novo para confirmar'; } }
