@@ -759,7 +759,7 @@
 
   // ---------- FPS / velocidade ----------
   // No máximo 60. Acima disso só com o código de quem mantém o projeto (aqui fica apenas o hash dele).
-  const FPS_HASH = 'dd306d7c40d50da9dfe0bee4e8bb58c79e990b56db35de48a505db60be3ae634';
+  const FPS_HASH = '975968bff7e1570b5ad72f5e19081a1caabccf41a3d71a9618ceeeb3f2dc9aba';
   let fpsLivre = false, fpsPedir = false, fpsCliques = [];
   const opcoesFps = () => fpsLivre ? [25, 45, 60, 90, 120, 180, 240] : [25, 45, 60];
   const fpsAtual = () => Math.min(+cfg.fps || 60, fpsLivre ? 240 : 60);
