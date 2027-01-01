@@ -49,7 +49,7 @@
 | **Painel das contas** | Ouro, diamantes, vinculados, cristais, poder, energia, essência e PvP de cada conta. |
 | **Reconexão automática** | Se a conexão cair, recarrega a aba e retoma a automação. |
 | **Visual** | Temas do castelo (Cerejeira, Inverno, Outono, Noite, Místico ou imagem sua) com efeitos animados, 17 cenários de batalha e troca de qualquer imagem do jogo. |
-| **Velocidade** | FPS até 240 e Auto ligado em todas as lutas. |
+| **Velocidade** | FPS até 60 e Auto ligado em todas as lutas. |
 
 Em cada automação você escolhe **em quais contas** ela roda. As Diárias conferem a lista de **Atividades diárias** do próprio jogo e pulam o que já está completo.
 

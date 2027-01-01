@@ -22,7 +22,7 @@ SEÇÕES
 - Minas .............. contador + "Coletar tudo" (e coleta automática a cada 10 min, opcional)
 - Arena/Coliseu ...... histórico das lutas (adversário, nível, classe, resultado) e taxa de vitória por conta
 - Reconexão .......... se a conexão cair, recarrega a aba sozinho e retoma a automação
-- Configurações ...... FPS (até 240), lutas aceleradas, campanha, conquistar protetores
+- Configurações ...... FPS (até 60), lutas aceleradas, campanha, conquistar protetores
 
 ATALHOS
 F2 painel · F3 tela dividida (todas as contas juntas) · F5 recarregar · F11 tela cheia · F12 ferramentas de desenvolvedor

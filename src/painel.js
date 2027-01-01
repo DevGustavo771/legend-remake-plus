@@ -758,7 +758,16 @@
   }
 
   // ---------- FPS / velocidade ----------
-  const FPS_EXTRAS = [60, 90, 120, 180, 240];
+  // No máximo 60. Acima disso só com o código de quem mantém o projeto (aqui fica apenas o hash dele).
+  const FPS_HASH = 'dd306d7c40d50da9dfe0bee4e8bb58c79e990b56db35de48a505db60be3ae634';
+  let fpsLivre = false, fpsPedir = false, fpsCliques = [];
+  const opcoesFps = () => fpsLivre ? [25, 45, 60, 90, 120, 180, 240] : [25, 45, 60];
+  const fpsAtual = () => Math.min(+cfg.fps || 60, fpsLivre ? 240 : 60);
+  async function liberarFps(codigo) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(codigo || '').trim().toUpperCase()));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') === FPS_HASH;
+  }
+  (async () => { try { const c = localStorage.getItem('lr_fps_codigo'); if (c) fpsLivre = await liberarFps(c); } catch (_) {} })();
   async function modFps(frame) {
     const w = frame.contentWindow;
     if (!frame.__fpsMod) frame.__fpsMod = await lrMod(w, 'app/fps.js');
@@ -768,8 +777,8 @@
     for (const f of document.querySelectorAll('iframe')) {
       try {
         const m = await modFps(f); if (!m.OPCOES_FPS) continue;
-        for (const n of FPS_EXTRAS) if (!m.OPCOES_FPS.includes(n)) m.OPCOES_FPS.push(n);
-        if (m.lerFps() !== +cfg.fps) m.aplicarFps(+cfg.fps, false);   // não salva: o jogo só aceita 25/45/60 ao recarregar
+        if (fpsLivre) for (const n of opcoesFps()) if (!m.OPCOES_FPS.includes(n)) m.OPCOES_FPS.push(n);
+        if (m.lerFps() !== fpsAtual()) m.aplicarFps(fpsAtual(), false);   // não salva: o jogo só aceita 25/45/60 ao recarregar
         if (cfg.lutaRapida) { const j = jogoSync(f); if (j && cena(j) === 'batalha') m.travarVelocidadeLuta(false); }
       } catch (_) {}
     }
@@ -4248,7 +4257,7 @@
   }
   // O site manda "frente:false" para as abas que não estão selecionadas e o jogo delas cai para um
   // ritmo de segundo plano (quase parado). Na tela dividida todas ficam "na frente", no FPS escolhido.
-  const fpsGrade = () => { const n = +cfg.fps || +localStorage.lr_fps || 60; return n >= 25 ? n : 60; };
+  const fpsGrade = () => { const n = fpsAtual(); return n >= 25 ? n : 60; };
   function manterTodasNaFrente() {
     if (!grade.on) return;
     for (const f of document.querySelectorAll('iframe')) {
@@ -4370,7 +4379,7 @@
   function renderConfig() {
     const opcoesCamp = (window.__lrCampanhas || []).map(t => `<option value="${t.CampaignId}" ${+vc('campanha') === +t.CampaignId ? 'selected' : ''}>Nv ${t.MinLevel}-${t.MaxLevel} · ${esc(t.CampaignName)}</option>`).join('') || `<option>${vc('campanha')}</option>`;
     return barraConta() + `<div class="card"><h3>Jogo</h3>
-      <div class="campo"${editConta != null ? ' style="opacity:.55"' : ''}><div>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×, 120 = 4,8×${editConta != null ? ' · vale para todas as contas' : ''}</small></div><select data-c="fps" ${editConta != null ? 'disabled' : ''}>${FPS_EXTRAS.map(n => `<option ${+cfg.fps === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="campo"${editConta != null ? ' style="opacity:.55"' : ''}><div data-fpstit>Velocidade (FPS)<br><small style="color:var(--mut)">25 = 1×, 60 = 2,4×${fpsLivre ? ', 120 = 4,8×' : ''}${editConta != null ? ' · vale para todas as contas' : ''}</small></div><select data-c="fps" ${editConta != null ? 'disabled' : ''}>${opcoesFps().map(n => `<option ${fpsAtual() === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>${fpsPedir ? '<div class="campo"><input data-fpscod placeholder="Código" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"><button class="btn" data-fpsok>Liberar</button></div>' : ''}
       ${sw('autoLuta', 'Ligar o Auto nas lutas', 'clica no botão Auto no começo da luta, também quando você joga à mão; se desligar o Auto durante a luta, ele respeita')}${sw('coletarOnline', 'Coletar pacotes online', 'pega o Pacote Online e o baú ao lado do personagem assim que a contagem acaba, em todas as contas abertas')}${sw('reconectar', 'Reconexão automática', 'se a conexão cair, recarrega a aba e retoma a automação')}${sw('pvpUmaPorVez', 'Coliseu: uma conta procura por vez', 'com várias contas no Coliseu, cada uma só procura depois que a anterior entrou em combate — assim elas não se enfrentam (o servidor não conta essas lutas)')}${sw('dividirPvp', 'Dividir a tela na Arena/Coliseu', 'ao iniciar, mostra todas as contas ao mesmo tempo (F3 alterna)')}${sw('aberturaPvp', 'Abertura na Arena/Coliseu', 'usa as teclas abaixo, uma por vez, antes de ligar o Auto')}<div class="campo"><div>Sequência de abertura${marca('aberturaTeclas')}<br><small style="color:var(--mut)">teclas do atalho, separadas por vírgula (1-5, Q, E, R, F, Z, X)</small></div><input data-c="aberturaTeclas" value="${esc(vc('aberturaTeclas'))}" style="width:90px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div>${sw('lutaRapida', 'Lutas aceleradas', 'experimental — tira a trava de 60 nas lutas')}</div>
       <div class="card"><h3>Campanha</h3><div class="campo"><div>Campanha da varredura${marca('campanha')}</div><select data-c="campanha">${opcoesCamp}</select></div></div>
       <div class="card"><h3>Guilda (Diárias)</h3><div class="campo"><div>Contribuição diária de ouro${marca('contribuicaoOuro')}<br><small style="color:var(--mut)">0 = não contribui. Ex.: 50000000 = 50 milhões</small></div><input data-c="contribuicaoOuro" inputmode="numeric" value="${esc(vc('contribuicaoOuro') || 0)}" style="width:110px;background:#15171e;color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:6px 8px;font-family:inherit"></div></div>
@@ -4615,6 +4624,19 @@
   setInterval(() => { if (secao === 'minas') atualizarMinas(); }, 120000);
 
   // botões de ação dentro das abas (a faixa lateral tem o tratamento dela)
+  // 7 cliques seguidos em "Velocidade (FPS)" abrem o campo do código (ou travam de novo em 60, se já estiver liberado)
+  corpo.addEventListener('click', async e => {
+    if (e.target.closest('[data-fpsok]')) {
+      const c = (corpo.querySelector('[data-fpscod]') || {}).value || '';
+      if (!await liberarFps(c)) { toast('Código inválido.'); return; }
+      localStorage.setItem('lr_fps_codigo', c.trim().toUpperCase()); fpsLivre = true; fpsPedir = false; toast('FPS acima de 60 liberado neste aparelho.'); aplicarVelocidade(); renderizar(); return;
+    }
+    if (!e.target.closest('[data-fpstit]')) return;
+    const t = Date.now(); fpsCliques = fpsCliques.filter(x => t - x < 4000); fpsCliques.push(t); if (fpsCliques.length < 7) return;
+    fpsCliques = [];
+    if (fpsLivre) { localStorage.removeItem('lr_fps_codigo'); fpsLivre = false; toast('FPS travado em 60.'); aplicarVelocidade(); } else fpsPedir = !fpsPedir;
+    renderizar();
+  });
   corpo.addEventListener('click', e => {
     const b = e.target.closest('[data-acao]'); if (!b) return;
     const ac = b.dataset.acao;
